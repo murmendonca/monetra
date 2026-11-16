@@ -16,6 +16,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Group> Groups => Set<Group>();
     public DbSet<Month> Months => Set<Month>();
     public DbSet<Entry> Entries => Set<Entry>();
+    public DbSet<Recurrence> Recurrences => Set<Recurrence>();
+    public DbSet<InstallmentPlan> InstallmentPlans => Set<InstallmentPlan>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

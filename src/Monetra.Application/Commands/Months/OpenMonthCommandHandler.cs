@@ -14,6 +14,7 @@ namespace Monetra.Application.Commands.Months;
 public class OpenMonthCommandHandler(
     IWorkspaceAccessService accessService,
     IMonthRepository monthRepository,
+    IMonthEntryGenerator entryGenerator,
     ICurrentUserService currentUser,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider)
@@ -38,6 +39,9 @@ public class OpenMonthCommandHandler(
 
             month.CopyEntriesFrom(previous, currentUser.UserId);
         }
+
+        // Recorrências e parcelas entram sempre, com ou sem cópia do mês anterior.
+        await entryGenerator.ApplyTemplatesAsync(month, currentUser.UserId, ct);
 
         await monthRepository.AddAsync(month, ct);
         await unitOfWork.CommitAsync(ct);

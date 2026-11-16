@@ -20,6 +20,10 @@ export interface Entry {
   status: EntryStatus
   paidOn: string | null
   notes: string | null
+  recurrenceId: number | null
+  installmentPlanId: number | null
+  installmentNumber: number | null
+  installmentTotal: number | null
 }
 
 export interface GroupTotal {

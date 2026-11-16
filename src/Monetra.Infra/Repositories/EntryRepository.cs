@@ -8,6 +8,9 @@ namespace Monetra.Infra.Repositories;
 public class EntryRepository(AppDbContext context) : BaseRepository<Entry, int>(context), IEntryRepository
 {
     public Task<Entry?> FindAsync(int workspaceId, int entryId, CancellationToken ct = default) =>
-        DbSet.Include(e => e.Month).Include(e => e.Group)
+        DbSet.Include(e => e.Month).Include(e => e.Group).Include(e => e.InstallmentPlan)
             .FirstOrDefaultAsync(e => e.WorkspaceId == workspaceId && e.Id == entryId, ct);
+
+    public Task<int> CountPaidInstallmentsAsync(int planId, CancellationToken ct = default) =>
+        DbSet.CountAsync(e => e.InstallmentPlanId == planId && e.PaidOn != null, ct);
 }

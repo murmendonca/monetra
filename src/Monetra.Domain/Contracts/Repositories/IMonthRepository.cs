@@ -9,5 +9,8 @@ public interface IMonthRepository : IBaseRepository<Month, int>
 
     Task<Month?> FindAsync(int workspaceId, int monthId, CancellationToken ct = default);
 
+    /// <summary>Meses abertos (não fechados) a partir da referência, com os lançamentos carregados.</summary>
+    Task<IReadOnlyList<Month>> ListOpenFromAsync(int workspaceId, DateOnly fromReference, CancellationToken ct = default);
+
     Task<bool> ExistsAsync(int workspaceId, DateOnly reference, CancellationToken ct = default);
 }

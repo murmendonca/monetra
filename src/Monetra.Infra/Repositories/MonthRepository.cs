@@ -8,9 +8,18 @@ namespace Monetra.Infra.Repositories;
 public class MonthRepository(AppDbContext context) : BaseRepository<Month, int>(context), IMonthRepository
 {
     public Task<Month?> FindByReferenceAsync(int workspaceId, DateOnly reference, CancellationToken ct = default) =>
+        WithEntries().FirstOrDefaultAsync(m => m.WorkspaceId == workspaceId && m.Reference == reference, ct);
+
+    public async Task<IReadOnlyList<Month>> ListOpenFromAsync(int workspaceId, DateOnly fromReference, CancellationToken ct = default) =>
+        await WithEntries()
+            .Where(m => m.WorkspaceId == workspaceId && m.Reference >= fromReference && m.ClosedAt == null)
+            .OrderBy(m => m.Reference)
+            .ToListAsync(ct);
+
+    private IQueryable<Month> WithEntries() =>
         DbSet.Include(m => m.Entries).ThenInclude(e => e.Group)
-            .AsSplitQuery()
-            .FirstOrDefaultAsync(m => m.WorkspaceId == workspaceId && m.Reference == reference, ct);
+            .Include(m => m.Entries).ThenInclude(e => e.InstallmentPlan)
+            .AsSplitQuery();
 
     public Task<Month?> FindAsync(int workspaceId, int monthId, CancellationToken ct = default) =>
         DbSet.FirstOrDefaultAsync(m => m.WorkspaceId == workspaceId && m.Id == monthId, ct);

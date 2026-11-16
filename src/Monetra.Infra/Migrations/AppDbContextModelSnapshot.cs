@@ -61,6 +61,14 @@ namespace Monetra.Infra.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("group_id");
 
+                    b.Property<int?>("InstallmentNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("installment_number");
+
+                    b.Property<int?>("InstallmentPlanId")
+                        .HasColumnType("integer")
+                        .HasColumnName("installment_plan_id");
+
                     b.Property<int>("MonthId")
                         .HasColumnType("integer")
                         .HasColumnName("month_id");
@@ -73,6 +81,10 @@ namespace Monetra.Infra.Migrations
                     b.Property<DateOnly?>("PaidOn")
                         .HasColumnType("date")
                         .HasColumnName("paid_on");
+
+                    b.Property<int?>("RecurrenceId")
+                        .HasColumnType("integer")
+                        .HasColumnName("recurrence_id");
 
                     b.Property<DateTime>("UpdatedAt")
                         .ValueGeneratedOnAdd()
@@ -100,8 +112,21 @@ namespace Monetra.Infra.Migrations
                     b.HasIndex("MonthId")
                         .HasDatabaseName("ix_entry_month_id");
 
+                    b.HasIndex("RecurrenceId")
+                        .HasDatabaseName("ix_entry_recurrence_id");
+
                     b.HasIndex("UpdatedBy")
                         .HasDatabaseName("ix_entry_updated_by");
+
+                    b.HasIndex("InstallmentPlanId", "InstallmentNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ix_entry_installment_plan_id_installment_number")
+                        .HasFilter("installment_plan_id is not null");
+
+                    b.HasIndex("MonthId", "RecurrenceId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_entry_month_id_recurrence_id")
+                        .HasFilter("recurrence_id is not null");
 
                     b.HasIndex("WorkspaceId", "GroupId")
                         .HasDatabaseName("ix_entry_workspace_id_group_id");
@@ -111,6 +136,8 @@ namespace Monetra.Infra.Migrations
                             t.HasCheckConstraint("ck_entry_amount", "amount >= 0");
 
                             t.HasCheckConstraint("ck_entry_due_day", "due_day is null or due_day between 1 and 31");
+
+                            t.HasCheckConstraint("ck_entry_installment", "installment_plan_id is null or installment_number is not null");
                         });
                 });
 
@@ -175,6 +202,99 @@ namespace Monetra.Infra.Migrations
                     b.ToTable("entry_group", "monetra", t =>
                         {
                             t.HasCheckConstraint("ck_entry_group_kind", "kind in (1, 2)");
+                        });
+                });
+
+            modelBuilder.Entity("Monetra.Domain.Entities.InstallmentPlan", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("description");
+
+                    b.Property<int?>("DueDay")
+                        .HasColumnType("integer")
+                        .HasColumnName("due_day");
+
+                    b.Property<DateOnly?>("EndedAfterMonth")
+                        .HasColumnType("date")
+                        .HasColumnName("ended_after_month");
+
+                    b.Property<int>("FirstInstallmentNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("first_installment_number");
+
+                    b.Property<DateOnly>("FirstMonth")
+                        .HasColumnType("date")
+                        .HasColumnName("first_month");
+
+                    b.Property<int>("GroupId")
+                        .HasColumnType("integer")
+                        .HasColumnName("group_id");
+
+                    b.Property<decimal>("InstallmentAmount")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("installment_amount");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("notes");
+
+                    b.Property<int>("TotalInstallments")
+                        .HasColumnType("integer")
+                        .HasColumnName("total_installments");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<int>("WorkspaceId")
+                        .HasColumnType("integer")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_installment_plan");
+
+                    b.HasIndex("CreatedBy")
+                        .HasDatabaseName("ix_installment_plan_created_by");
+
+                    b.HasIndex("GroupId")
+                        .HasDatabaseName("ix_installment_plan_group_id");
+
+                    b.HasIndex("WorkspaceId")
+                        .HasDatabaseName("ix_installment_plan_workspace_id");
+
+                    b.ToTable("installment_plan", "monetra", t =>
+                        {
+                            t.HasCheckConstraint("ck_installment_plan_amount", "installment_amount >= 0");
+
+                            t.HasCheckConstraint("ck_installment_plan_due_day", "due_day is null or due_day between 1 and 31");
+
+                            t.HasCheckConstraint("ck_installment_plan_first", "first_installment_number between 1 and total_installments");
+
+                            t.HasCheckConstraint("ck_installment_plan_total", "total_installments between 1 and 480");
                         });
                 });
 
@@ -348,6 +468,87 @@ namespace Monetra.Infra.Migrations
                     b.ToTable("profile", "monetra");
                 });
 
+            modelBuilder.Entity("Monetra.Domain.Entities.Recurrence", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("description");
+
+                    b.Property<int?>("DueDay")
+                        .HasColumnType("integer")
+                        .HasColumnName("due_day");
+
+                    b.Property<DateOnly?>("EndMonth")
+                        .HasColumnType("date")
+                        .HasColumnName("end_month");
+
+                    b.Property<int>("GroupId")
+                        .HasColumnType("integer")
+                        .HasColumnName("group_id");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("notes");
+
+                    b.Property<DateOnly>("StartMonth")
+                        .HasColumnType("date")
+                        .HasColumnName("start_month");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<int>("WorkspaceId")
+                        .HasColumnType("integer")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_recurrence");
+
+                    b.HasIndex("CreatedBy")
+                        .HasDatabaseName("ix_recurrence_created_by");
+
+                    b.HasIndex("GroupId")
+                        .HasDatabaseName("ix_recurrence_group_id");
+
+                    b.HasIndex("WorkspaceId")
+                        .HasDatabaseName("ix_recurrence_workspace_id");
+
+                    b.ToTable("recurrence", "monetra", t =>
+                        {
+                            t.HasCheckConstraint("ck_recurrence_amount", "amount >= 0");
+
+                            t.HasCheckConstraint("ck_recurrence_due_day", "due_day is null or due_day between 1 and 31");
+                        });
+                });
+
             modelBuilder.Entity("Monetra.Domain.Entities.Workspace", b =>
                 {
                     b.Property<int>("Id")
@@ -453,12 +654,24 @@ namespace Monetra.Infra.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_entry_groups_group_id");
 
+                    b.HasOne("Monetra.Domain.Entities.InstallmentPlan", "InstallmentPlan")
+                        .WithMany()
+                        .HasForeignKey("InstallmentPlanId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_entry_installment_plans_installment_plan_id");
+
                     b.HasOne("Monetra.Domain.Entities.Month", "Month")
                         .WithMany("Entries")
                         .HasForeignKey("MonthId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_entry_months_month_id");
+
+                    b.HasOne("Monetra.Domain.Entities.Recurrence", "Recurrence")
+                        .WithMany()
+                        .HasForeignKey("RecurrenceId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_entry_recurrences_recurrence_id");
 
                     b.HasOne("Monetra.Domain.Entities.Profile", null)
                         .WithMany()
@@ -476,7 +689,11 @@ namespace Monetra.Infra.Migrations
 
                     b.Navigation("Group");
 
+                    b.Navigation("InstallmentPlan");
+
                     b.Navigation("Month");
+
+                    b.Navigation("Recurrence");
                 });
 
             modelBuilder.Entity("Monetra.Domain.Entities.Group", b =>
@@ -489,6 +706,32 @@ namespace Monetra.Infra.Migrations
                         .HasConstraintName("fk_entry_group_workspaces_workspace_id");
 
                     b.Navigation("Workspace");
+                });
+
+            modelBuilder.Entity("Monetra.Domain.Entities.InstallmentPlan", b =>
+                {
+                    b.HasOne("Monetra.Domain.Entities.Profile", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_installment_plan_profiles_created_by");
+
+                    b.HasOne("Monetra.Domain.Entities.Group", "Group")
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_installment_plan_entry_group_group_id");
+
+                    b.HasOne("Monetra.Domain.Entities.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_installment_plan_workspaces_workspace_id");
+
+                    b.Navigation("Group");
                 });
 
             modelBuilder.Entity("Monetra.Domain.Entities.Invitation", b =>
@@ -516,6 +759,32 @@ namespace Monetra.Infra.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_month_workspaces_workspace_id");
+                });
+
+            modelBuilder.Entity("Monetra.Domain.Entities.Recurrence", b =>
+                {
+                    b.HasOne("Monetra.Domain.Entities.Profile", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_recurrence_profile_created_by");
+
+                    b.HasOne("Monetra.Domain.Entities.Group", "Group")
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_recurrence_entry_group_group_id");
+
+                    b.HasOne("Monetra.Domain.Entities.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_recurrence_workspaces_workspace_id");
+
+                    b.Navigation("Group");
                 });
 
             modelBuilder.Entity("Monetra.Domain.Entities.Workspace", b =>

@@ -19,13 +19,13 @@ export function OpenMonthCard({ view, canEdit, actions }: { view: MonthView; can
 
   return (
     <Card title="Mês ainda não aberto">
-      <p className="text-sm text-slate-600">Abra o mês para começar a lançar entradas e despesas.</p>
+      <p className="text-sm text-slate-600">Ao abrir, os fixos mensais e as parcelas do mês entram automaticamente.</p>
       {view.previousOpened && (
         <label className="mt-4 flex items-start gap-3 text-sm">
           <input type="checkbox" checked={copy} onChange={(e) => setCopy(e.target.checked)} className="mt-0.5 size-5 accent-brand-700" />
           <span>
-            Copiar os lançamentos de <strong>{monthLabel(previous.year, previous.month)}</strong>
-            <span className="block text-slate-500">Vêm todos como pendentes, com os mesmos valores e vencimentos.</span>
+            Copiar também os lançamentos avulsos de <strong>{monthLabel(previous.year, previous.month)}</strong>
+            <span className="block text-slate-500">Vêm como pendentes, com os mesmos valores e vencimentos.</span>
           </span>
         </label>
       )}

@@ -64,7 +64,17 @@ export function EntryList({ groups, entries, readOnly, busyEntryId, onTogglePaid
                         disabled={readOnly}
                         onClick={() => onEdit(entry)}
                       >
-                        <span className={`block truncate font-medium ${isPaid ? 'text-slate-500' : ''}`}>{entry.description}</span>
+                        <span className={`flex items-center gap-1.5 font-medium ${isPaid ? 'text-slate-500' : ''}`}>
+                          <span className="truncate">{entry.description}</span>
+                          {entry.installmentNumber && entry.installmentTotal && (
+                            <span className="shrink-0 rounded bg-indigo-50 px-1.5 text-[11px] font-semibold text-indigo-700 tabular-nums">
+                              {entry.installmentNumber}/{entry.installmentTotal}
+                            </span>
+                          )}
+                          {entry.recurrenceId && (
+                            <span className="shrink-0 rounded bg-sky-50 px-1.5 text-[11px] font-semibold text-sky-700">fixo</span>
+                          )}
+                        </span>
                         <span className="block truncate text-xs text-slate-500">
                           {entry.dueDate ? `vence ${formatDate(entry.dueDate)}` : 'sem vencimento'}
                           {entry.paidOn && ` · ${paidLabel.toLowerCase()} em ${formatDate(entry.paidOn)}`}

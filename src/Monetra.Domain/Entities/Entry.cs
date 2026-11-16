@@ -18,11 +18,16 @@ public class Entry : Entity<int>
     public int? DueDay { get; private set; }
     public DateOnly? PaidOn { get; private set; }
     public string? Notes { get; private set; }
+    public int? RecurrenceId { get; private set; }
+    public int? InstallmentPlanId { get; private set; }
+    public int? InstallmentNumber { get; private set; }
     public Guid CreatedBy { get; private set; }
     public Guid UpdatedBy { get; private set; }
 
     public Month? Month { get; private set; }
     public Group? Group { get; private set; }
+    public InstallmentPlan? InstallmentPlan { get; private set; }
+    public Recurrence? Recurrence { get; private set; }
 
     private Entry()
     { }
@@ -38,6 +43,7 @@ public class Entry : Entity<int>
     }
 
     public bool IsPaid => PaidOn is not null;
+    public bool IsGenerated => RecurrenceId is not null || InstallmentPlanId is not null || Recurrence is not null || InstallmentPlan is not null;
 
     public void Update(Group group, string description, decimal amount, int? dueDay, string? notes, Guid userId)
     {
@@ -76,6 +82,26 @@ public class Entry : Entity<int>
         return EntryStatus.Pending;
     }
 
+    internal static Entry FromRecurrence(Month month, Recurrence recurrence, Group group, Guid userId)
+    {
+        // A navegação garante o vínculo mesmo quando a recorrência acabou de ser criada (Id ainda 0).
+        return new Entry(month, group, recurrence.Description, recurrence.Amount, recurrence.DueDay, recurrence.Notes, userId)
+        {
+            Recurrence = recurrence,
+            RecurrenceId = recurrence.Id == 0 ? null : recurrence.Id
+        };
+    }
+
+    internal static Entry FromInstallment(Month month, InstallmentPlan plan, Group group, int number, Guid userId)
+    {
+        return new Entry(month, group, plan.Description, plan.InstallmentAmount, plan.DueDay, plan.Notes, userId)
+        {
+            InstallmentPlan = plan,
+            InstallmentPlanId = plan.Id == 0 ? null : plan.Id,
+            InstallmentNumber = number
+        };
+    }
+
     internal Entry CopyTo(Month target, Guid userId) =>
         new(target, Group ?? throw new DomainException("Grupo do lançamento não carregado."),
             Description, Amount, DueDay, Notes, userId);
@@ -102,29 +128,10 @@ public class Entry : Entity<int>
 
     private void SetData(string description, decimal amount, int? dueDay, string? notes)
     {
-        if (string.IsNullOrWhiteSpace(description))
-            throw new DomainException("A descrição é obrigatória.");
-
-        var trimmed = description.Trim();
-        if (trimmed.Length > DescriptionMaxLength)
-            throw new DomainException($"A descrição deve ter no máximo {DescriptionMaxLength} caracteres.");
-
-        if (amount < 0 || amount > MaxAmount)
-            throw new DomainException("Valor inválido.");
-
-        if (decimal.Round(amount, 2) != amount)
-            throw new DomainException("O valor deve ter no máximo 2 casas decimais.");
-
-        if (dueDay is < 1 or > 31)
-            throw new DomainException("O dia de vencimento deve estar entre 1 e 31.");
-
-        var cleanNotes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
-        if (cleanNotes?.Length > NotesMaxLength)
-            throw new DomainException($"A observação deve ter no máximo {NotesMaxLength} caracteres.");
-
-        Description = trimmed;
+        EntryData.Validate(description, amount, dueDay, notes);
+        Description = description.Trim();
         Amount = amount;
         DueDay = dueDay;
-        Notes = cleanNotes;
+        Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
     }
 }

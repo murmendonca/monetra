@@ -4,7 +4,10 @@ using Monetra.Application.Responses;
 
 namespace Monetra.Application.Commands.Months;
 
-/// <summary>Abre (cria) um mês, opcionalmente copiando os lançamentos do mês anterior como pendentes.</summary>
+/// <summary>
+/// Abre (cria) um mês. Recorrências e parcelas são lançadas automaticamente; opcionalmente copia os
+/// lançamentos avulsos do mês anterior como pendentes.
+/// </summary>
 public class OpenMonthCommand : BaseCommand<MonthDetailResponse>
 {
     [JsonIgnore]

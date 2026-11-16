@@ -67,7 +67,10 @@ public class Month : Entity<int>
         return entry;
     }
 
-    /// <summary>Copia os lançamentos de outro mês como pendentes (substitui o "duplicar aba" da planilha).</summary>
+    /// <summary>
+    /// Copia os lançamentos avulsos de outro mês como pendentes (substitui o "duplicar aba" da planilha).
+    /// Lançamentos de recorrências e parcelamentos não são copiados: eles são gerados pelos próprios modelos.
+    /// </summary>
     public void CopyEntriesFrom(Month source, Guid userId)
     {
         EnsureOpen();
@@ -75,8 +78,34 @@ public class Month : Entity<int>
         if (source.WorkspaceId != WorkspaceId)
             throw new DomainException("O mês de origem é de outro espaço.");
 
-        foreach (var entry in source.Entries)
+        foreach (var entry in source.Entries.Where(e => !e.IsGenerated))
             _entries.Add(entry.CopyTo(this, userId));
+    }
+
+    /// <summary>Lança a recorrência neste mês, se ela se aplica e ainda não foi lançada. Retorna se lançou.</summary>
+    public bool ApplyRecurrence(Recurrence recurrence, Guid userId)
+    {
+        if (IsClosed || recurrence.WorkspaceId != WorkspaceId || !recurrence.AppliesTo(Reference))
+            return false;
+
+        if (_entries.Any(e => (e.RecurrenceId == recurrence.Id && recurrence.Id != 0) || ReferenceEquals(e.Recurrence, recurrence)))
+            return false;
+
+        _entries.Add(Entry.FromRecurrence(this, recurrence, recurrence.Group ?? throw new DomainException("Grupo da recorrência não carregado."), userId));
+        return true;
+    }
+
+    /// <summary>Lança a parcela correspondente a este mês, se houver e ainda não foi lançada. Retorna se lançou.</summary>
+    public bool ApplyInstallment(InstallmentPlan plan, Guid userId)
+    {
+        if (IsClosed || plan.WorkspaceId != WorkspaceId || plan.InstallmentNumberFor(Reference) is not int number)
+            return false;
+
+        if (_entries.Any(e => (e.InstallmentPlanId == plan.Id && plan.Id != 0) || ReferenceEquals(e.InstallmentPlan, plan)))
+            return false;
+
+        _entries.Add(Entry.FromInstallment(this, plan, plan.Group ?? throw new DomainException("Grupo do parcelamento não carregado."), number, userId));
+        return true;
     }
 
     public void EnsureOpen()

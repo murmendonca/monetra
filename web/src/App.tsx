@@ -4,6 +4,7 @@ import { RedirectIfAuthenticated, RequireAuth } from '@/guards/RequireAuth'
 import { LoginPage } from '@/pages/auth/LoginPage'
 import { SignUpPage } from '@/pages/auth/SignUpPage'
 import { CurrentMonthRedirect, MonthPage } from '@/pages/month/MonthPage'
+import { TemplatesPage } from '@/pages/templates/TemplatesPage'
 import { WorkspacesPage } from '@/pages/workspaces/WorkspacesPage'
 
 export default function App() {
@@ -18,6 +19,7 @@ export default function App() {
         <Route element={<AppLayout />}>
           <Route index element={<CurrentMonthRedirect />} />
           <Route path="/mes/:year/:month" element={<MonthPage />} />
+          <Route path="/fixos" element={<TemplatesPage />} />
           <Route path="/espacos" element={<WorkspacesPage />} />
         </Route>
       </Route>

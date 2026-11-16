@@ -1,0 +1,111 @@
+using Monetra.Domain.Exceptions;
+using Monetra.Domain.Shared;
+
+namespace Monetra.Domain.Entities;
+
+/// <summary>
+/// Compra, empréstimo ou imposto parcelado (ou um recebimento parcelado). Cada mês coberto recebe a parcela
+/// correspondente como lançamento, exibida como "n/total".
+/// </summary>
+public class InstallmentPlan : Entity<int>
+{
+    public const int MaxInstallments = 480;
+
+    public int WorkspaceId { get; private set; }
+    public int GroupId { get; private set; }
+    public string Description { get; private set; } = string.Empty;
+    public decimal InstallmentAmount { get; private set; }
+    public int TotalInstallments { get; private set; }
+
+    /// <summary>Número da parcela que cai em <see cref="FirstMonth"/> (permite cadastrar algo já em andamento, ex.: 3/10).</summary>
+    public int FirstInstallmentNumber { get; private set; }
+
+    public DateOnly FirstMonth { get; private set; }
+    public int? DueDay { get; private set; }
+    public string? Notes { get; private set; }
+
+    /// <summary>Preenchido quando o parcelamento é encerrado antes do fim (quitação antecipada).</summary>
+    public DateOnly? EndedAfterMonth { get; private set; }
+
+    public Guid CreatedBy { get; private set; }
+    public Group? Group { get; private set; }
+
+    private InstallmentPlan()
+    { }
+
+    public InstallmentPlan(Group group, string description, decimal installmentAmount, int totalInstallments,
+        int firstInstallmentNumber, DateOnly firstMonth, int? dueDay, string? notes, Guid userId)
+    {
+        if (totalInstallments is < 1 or > MaxInstallments)
+            throw new DomainException($"O número de parcelas deve estar entre 1 e {MaxInstallments}.");
+
+        if (firstInstallmentNumber < 1 || firstInstallmentNumber > totalInstallments)
+            throw new DomainException("A parcela inicial deve estar entre 1 e o total de parcelas.");
+
+        WorkspaceId = group.WorkspaceId;
+        SetGroup(group);
+        SetData(description, installmentAmount, dueDay, notes);
+        TotalInstallments = totalInstallments;
+        FirstInstallmentNumber = firstInstallmentNumber;
+        FirstMonth = Recurrence.EnsureFirstDay(firstMonth);
+        CreatedBy = userId;
+    }
+
+    /// <summary>Último mês com parcela (considerando encerramento antecipado).</summary>
+    public DateOnly LastMonth
+    {
+        get
+        {
+            var natural = FirstMonth.AddMonths(TotalInstallments - FirstInstallmentNumber);
+            return EndedAfterMonth is { } ended && ended < natural ? ended : natural;
+        }
+    }
+
+    public bool IsFinished(DateOnly currentMonth) => LastMonth < currentMonth;
+
+    /// <summary>Número da parcela que cai no mês informado, ou nulo se o mês não é coberto.</summary>
+    public int? InstallmentNumberFor(DateOnly reference)
+    {
+        if (reference < FirstMonth || reference > LastMonth)
+            return null;
+
+        return FirstInstallmentNumber + MonthMath.MonthsBetween(FirstMonth, reference);
+    }
+
+    public void Update(Group group, string description, decimal installmentAmount, int? dueDay, string? notes)
+    {
+        SetGroup(group);
+        SetData(description, installmentAmount, dueDay, notes);
+    }
+
+    /// <summary>Encerra o parcelamento: não gera parcelas depois do mês informado.</summary>
+    public void EndAfter(DateOnly lastMonth)
+    {
+        lastMonth = Recurrence.EnsureFirstDay(lastMonth);
+        if (lastMonth < FirstMonth.AddMonths(-1))
+            throw new DomainException("O encerramento não pode ser anterior ao primeiro mês.");
+
+        EndedAfterMonth = lastMonth;
+    }
+
+    private void SetGroup(Group group)
+    {
+        if (group.WorkspaceId != WorkspaceId)
+            throw new DomainException("Grupo inválido para este espaço.");
+
+        if (!group.Active)
+            throw new DomainException("Este grupo está inativo.");
+
+        Group = group;
+        GroupId = group.Id;
+    }
+
+    private void SetData(string description, decimal amount, int? dueDay, string? notes)
+    {
+        EntryData.Validate(description, amount, dueDay, notes);
+        Description = description.Trim();
+        InstallmentAmount = amount;
+        DueDay = dueDay;
+        Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
+    }
+}

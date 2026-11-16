@@ -12,6 +12,7 @@ public class EntryMap : IEntityTypeConfiguration<Entry>
         {
             t.HasCheckConstraint("ck_entry_amount", "amount >= 0");
             t.HasCheckConstraint("ck_entry_due_day", "due_day is null or due_day between 1 and 31");
+            t.HasCheckConstraint("ck_entry_installment", "installment_plan_id is null or installment_number is not null");
         });
         builder.HasKey(e => e.Id);
         builder.Property(e => e.Id).UseIdentityByDefaultColumn();
@@ -21,6 +22,7 @@ public class EntryMap : IEntityTypeConfiguration<Entry>
         builder.Property(e => e.CreatedBy).IsRequired();
         builder.Property(e => e.UpdatedBy).IsRequired();
         builder.Ignore(e => e.IsPaid);
+        builder.Ignore(e => e.IsGenerated);
         builder.MapAuditColumns<Entry, int>();
 
         builder.HasOne<Workspace>().WithMany().HasForeignKey(e => e.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
@@ -28,7 +30,13 @@ public class EntryMap : IEntityTypeConfiguration<Entry>
         builder.HasOne<Profile>().WithMany().HasForeignKey(e => e.CreatedBy).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Profile>().WithMany().HasForeignKey(e => e.UpdatedBy).OnDelete(DeleteBehavior.Restrict);
 
+        builder.HasOne(e => e.Recurrence).WithMany().HasForeignKey(e => e.RecurrenceId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne(e => e.InstallmentPlan).WithMany().HasForeignKey(e => e.InstallmentPlanId).OnDelete(DeleteBehavior.SetNull);
+
         builder.HasIndex(e => e.MonthId);
+        // Impede lançar a mesma recorrência ou a mesma parcela duas vezes.
+        builder.HasIndex(e => new { e.MonthId, e.RecurrenceId }).IsUnique().HasFilter("recurrence_id is not null");
+        builder.HasIndex(e => new { e.InstallmentPlanId, e.InstallmentNumber }).IsUnique().HasFilter("installment_plan_id is not null");
         builder.HasIndex(e => new { e.WorkspaceId, e.GroupId });
     }
 }

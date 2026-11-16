@@ -13,7 +13,11 @@ public record EntryResponse(
     DateOnly? DueDate,
     EntryStatus Status,
     DateOnly? PaidOn,
-    string? Notes)
+    string? Notes,
+    int? RecurrenceId,
+    int? InstallmentPlanId,
+    int? InstallmentNumber,
+    int? InstallmentTotal)
 {
     public static EntryResponse From(Entry e, DateOnly today) => new(
         e.Id,
@@ -25,5 +29,9 @@ public record EntryResponse(
         e.DueDay is int day ? e.Month!.DueDateFor(day) : null,
         e.StatusOn(today),
         e.PaidOn,
-        e.Notes);
+        e.Notes,
+        e.RecurrenceId,
+        e.InstallmentPlanId,
+        e.InstallmentNumber,
+        e.InstallmentPlan?.TotalInstallments);
 }

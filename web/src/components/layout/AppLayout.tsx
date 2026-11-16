@@ -5,6 +5,7 @@ import { useWorkspace } from '@/hooks/useWorkspace'
 
 const navItems = [
   { to: '/', label: 'Mês', match: '/mes' },
+  { to: '/fixos', label: 'Fixos e parcelas', match: '/fixos' },
   { to: '/espacos', label: 'Espaços', match: '/espacos' },
 ]
 
