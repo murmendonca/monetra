@@ -56,9 +56,8 @@ public class DatabaseImporter(AppDbContext db)
                 entry.MarkPaid(item.DueDay is int day ? month.DueDateFor(day) : month.Reference, userId);
         }
 
-        var notes = BuildNotes(parsed);
-        if (notes is not null)
-            month.UpdateNotes(notes);
+        foreach (var (title, content) in BuildNotes(parsed))
+            month.AddNote(title, content, userId);
 
         db.Months.Add(month);
         await db.SaveChangesAsync(ct);
@@ -69,12 +68,21 @@ public class DatabaseImporter(AppDbContext db)
         return new MonthImportResult(parsed, existing is null ? "importado" : "substituído", parsed.Entries.Count, income, expense);
     }
 
-    private static string? BuildNotes(ParsedMonth parsed)
-    {
-        if (parsed.Notes.Count == 0)
-            return null;
+    private const string ReceivablePrefix = "A receber (outros me devendo): ";
 
-        var text = "Importado da planilha (aba \"" + parsed.SheetName + "\"):\n- " + string.Join("\n- ", parsed.Notes);
-        return text.Length <= Month.NotesMaxLength ? text : text[..(Month.NotesMaxLength - 1)] + "…";
+    /// <summary>
+    /// "Outros me devendo" vira uma anotação própria; o resto das anotações soltas da aba vira outra, uma linha por item.
+    /// </summary>
+    private static IEnumerable<(string? Title, string Content)> BuildNotes(ParsedMonth parsed)
+    {
+        var loose = parsed.Notes.Where(n => !n.StartsWith(ReceivablePrefix, StringComparison.Ordinal)).ToList();
+        if (loose.Count > 0)
+            yield return ("Anotações da planilha", Fit($"Importado da aba \"{parsed.SheetName}\".\n- " + string.Join("\n- ", loose)));
+
+        foreach (var receivable in parsed.Notes.Where(n => n.StartsWith(ReceivablePrefix, StringComparison.Ordinal)))
+            yield return ("Outros me devendo", Fit("- " + string.Join("\n- ", receivable[ReceivablePrefix.Length..].Split("; "))));
     }
+
+    private static string Fit(string text) =>
+        text.Length <= MonthNote.ContentMaxLength ? text : text[..(MonthNote.ContentMaxLength - 1)] + "…";
 }

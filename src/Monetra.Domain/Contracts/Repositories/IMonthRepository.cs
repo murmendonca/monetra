@@ -4,10 +4,13 @@ namespace Monetra.Domain.Contracts.Repositories;
 
 public interface IMonthRepository : IBaseRepository<Month, int>
 {
-    /// <summary>Mês com lançamentos (e o grupo de cada lançamento) carregados.</summary>
+    /// <summary>Mês com lançamentos (e o grupo de cada lançamento) e anotações carregados.</summary>
     Task<Month?> FindByReferenceAsync(int workspaceId, DateOnly reference, CancellationToken ct = default);
 
     Task<Month?> FindAsync(int workspaceId, int monthId, CancellationToken ct = default);
+
+    /// <summary>Mês com as anotações carregadas.</summary>
+    Task<Month?> FindWithNotesAsync(int workspaceId, int monthId, CancellationToken ct = default);
 
     /// <summary>Meses abertos (não fechados) a partir da referência, com os lançamentos carregados.</summary>
     Task<IReadOnlyList<Month>> ListOpenFromAsync(int workspaceId, DateOnly fromReference, CancellationToken ct = default);

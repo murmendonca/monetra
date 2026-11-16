@@ -12,7 +12,6 @@ public class MonthMap : IEntityTypeConfiguration<Month>
         builder.HasKey(m => m.Id);
         builder.Property(m => m.Id).UseIdentityByDefaultColumn();
         builder.Property(m => m.Reference).IsRequired();
-        builder.Property(m => m.Notes).HasMaxLength(Month.NotesMaxLength);
         builder.Ignore(m => m.IsClosed);
         builder.Ignore(m => m.PreviousReference);
         builder.MapAuditColumns<Month, int>();
@@ -22,6 +21,10 @@ public class MonthMap : IEntityTypeConfiguration<Month>
         builder.HasMany(m => m.Entries).WithOne(e => e.Month)
             .HasForeignKey(e => e.MonthId).OnDelete(DeleteBehavior.Cascade);
         builder.Navigation(m => m.Entries).UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        builder.HasMany(m => m.Notes).WithOne(n => n.Month)
+            .HasForeignKey(n => n.MonthId).OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(m => m.Notes).UsePropertyAccessMode(PropertyAccessMode.Field);
 
         builder.HasIndex(m => new { m.WorkspaceId, m.Reference }).IsUnique();
     }

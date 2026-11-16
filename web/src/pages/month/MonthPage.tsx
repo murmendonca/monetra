@@ -4,7 +4,7 @@ import { BillDetail } from '@/components/month/BillDetail'
 import { EntryForm } from '@/components/month/EntryForm'
 import { EntryList } from '@/components/month/EntryList'
 import { MonthNavigator } from '@/components/month/MonthNavigator'
-import { NotesCard } from '@/components/month/NotesCard'
+import { MonthNotes } from '@/components/month/MonthNotes'
 import { OpenMonthCard } from '@/components/month/OpenMonthCard'
 import { SummaryCards } from '@/components/month/SummaryCards'
 import { Alert } from '@/components/ui/Alert'
@@ -123,13 +123,7 @@ function OpenedMonth({
         />
 
         <div className="lg:sticky lg:top-28">
-          <NotesCard
-            key={detail.notes ?? ''}
-            notes={detail.notes}
-            readOnly={readOnly}
-            saving={actions.updateNotes.isPending}
-            onSave={(notes) => actions.updateNotes.mutate({ monthId: detail.id, notes })}
-          />
+          <MonthNotes monthId={detail.id} notes={detail.notes} readOnly={readOnly} actions={actions} />
         </div>
       </div>
 

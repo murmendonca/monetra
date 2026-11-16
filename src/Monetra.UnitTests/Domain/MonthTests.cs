@@ -106,7 +106,7 @@ public class MonthTests
 
         Assert.Throws<DomainException>(() => month.AddEntry(NewGroup(), "Água", 100m, 15, null, User));
         Assert.Throws<DomainException>(() => entry.MarkPaid(new DateOnly(2026, 11, 10), User));
-        Assert.Throws<DomainException>(() => month.UpdateNotes("x"));
+        Assert.Throws<DomainException>(() => month.AddNote(null, "x", User));
 
         month.Reopen();
         entry.MarkPaid(new DateOnly(2026, 11, 10), User);

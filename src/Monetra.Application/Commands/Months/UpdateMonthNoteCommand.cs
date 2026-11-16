@@ -3,7 +3,7 @@ using Monetra.Application.Common;
 
 namespace Monetra.Application.Commands.Months;
 
-public class UpdateMonthNotesCommand : BaseCommand<bool>
+public class UpdateMonthNoteCommand : BaseCommand<bool>
 {
     [JsonIgnore]
     public int WorkspaceId { get; set; }
@@ -11,5 +11,9 @@ public class UpdateMonthNotesCommand : BaseCommand<bool>
     [JsonIgnore]
     public int MonthId { get; set; }
 
-    public string? Notes { get; set; }
+    [JsonIgnore]
+    public int NoteId { get; set; }
+
+    public string? Title { get; set; }
+    public string Content { get; set; } = string.Empty;
 }

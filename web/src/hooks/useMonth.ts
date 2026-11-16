@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { EntryInput, PurchaseInput } from '@/models/month'
+import type { EntryInput, MonthNoteInput, PurchaseInput } from '@/models/month'
 import { monthService } from '@/services/monthService'
 
 export const monthQueryKey = (workspaceId: number, year: number, month: number) =>
@@ -31,9 +31,15 @@ export function useMonthActions(workspaceId: number, year: number, month: number
       mutationFn: (copyFromPrevious: boolean) => monthService.open(workspaceId, year, month, copyFromPrevious),
       onSuccess: refresh,
     }),
-    updateNotes: useMutation({
-      mutationFn: ({ monthId, notes }: { monthId: number; notes: string | null }) =>
-        monthService.updateNotes(workspaceId, monthId, notes),
+    saveNote: useMutation({
+      mutationFn: async ({ monthId, noteId, input }: { monthId: number; noteId?: number; input: MonthNoteInput }) => {
+        if (noteId === undefined) await monthService.createNote(workspaceId, monthId, input)
+        else await monthService.updateNote(workspaceId, monthId, noteId, input)
+      },
+      onSuccess: refresh,
+    }),
+    deleteNote: useMutation({
+      mutationFn: ({ monthId, noteId }: { monthId: number; noteId: number }) => monthService.deleteNote(workspaceId, monthId, noteId),
       onSuccess: refresh,
     }),
     setClosed: useMutation({

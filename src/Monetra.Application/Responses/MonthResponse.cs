@@ -10,7 +10,7 @@ public record MonthDetailResponse(
     int Id,
     int Year,
     int Month,
-    string? Notes,
+    IReadOnlyList<MonthNoteResponse> Notes,
     DateTime? ClosedAt,
     IReadOnlyList<EntryResponse> Entries,
     MonthSummaryResponse Summary)
@@ -25,9 +25,16 @@ public record MonthDetailResponse(
             .ToList();
 
         return new MonthDetailResponse(
-            month.Id, month.Reference.Year, month.Reference.Month, month.Notes, month.ClosedAt,
+            month.Id, month.Reference.Year, month.Reference.Month,
+            month.Notes.OrderBy(n => n.CreatedAt).ThenBy(n => n.Id).Select(MonthNoteResponse.From).ToList(),
+            month.ClosedAt,
             entries, MonthSummaryResponse.From(month, entries));
     }
+}
+
+public record MonthNoteResponse(int Id, string? Title, string Content, DateTime UpdatedAt)
+{
+    public static MonthNoteResponse From(MonthNote note) => new(note.Id, note.Title, note.Content, note.UpdatedAt);
 }
 
 public record GroupTotalResponse(int GroupId, string Name, EntryKind Kind, decimal Total, decimal Paid);

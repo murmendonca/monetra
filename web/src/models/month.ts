@@ -66,11 +66,23 @@ export interface MonthSummary {
   groups: GroupTotal[]
 }
 
+export interface MonthNote {
+  id: number
+  title: string | null
+  content: string
+  updatedAt: string
+}
+
+export interface MonthNoteInput {
+  title: string | null
+  content: string
+}
+
 export interface MonthDetail {
   id: number
   year: number
   month: number
-  notes: string | null
+  notes: MonthNote[]
   closedAt: string | null
   entries: Entry[]
   summary: MonthSummary

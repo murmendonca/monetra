@@ -7,18 +7,17 @@ namespace Monetra.Domain.Entities;
 /// </summary>
 public class Month : Entity<int>
 {
-    public const int NotesMaxLength = 4000;
-
     private readonly List<Entry> _entries = [];
+    private readonly List<MonthNote> _notes = [];
 
     public int WorkspaceId { get; private set; }
 
     /// <summary>Sempre o dia 1 do mês.</summary>
     public DateOnly Reference { get; private set; }
 
-    public string? Notes { get; private set; }
     public DateTime? ClosedAt { get; private set; }
     public IReadOnlyCollection<Entry> Entries => _entries;
+    public IReadOnlyCollection<MonthNote> Notes => _notes;
 
     public bool IsClosed => ClosedAt is not null;
 
@@ -36,16 +35,28 @@ public class Month : Entity<int>
 
     public DateOnly PreviousReference => Reference.AddMonths(-1);
 
-    public void UpdateNotes(string? notes)
+    public MonthNote AddNote(string? title, string content, Guid userId)
     {
         EnsureOpen();
-
-        var trimmed = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
-        if (trimmed?.Length > NotesMaxLength)
-            throw new DomainException($"As anotações devem ter no máximo {NotesMaxLength} caracteres.");
-
-        Notes = trimmed;
+        var note = new MonthNote(this, title, content, userId);
+        _notes.Add(note);
+        return note;
     }
+
+    public void UpdateNote(int noteId, string? title, string content, Guid userId)
+    {
+        EnsureOpen();
+        FindNote(noteId).Update(title, content, userId);
+    }
+
+    public void RemoveNote(int noteId)
+    {
+        EnsureOpen();
+        _notes.Remove(FindNote(noteId));
+    }
+
+    private MonthNote FindNote(int noteId) =>
+        _notes.FirstOrDefault(n => n.Id == noteId) ?? throw new DomainException("Anotação não encontrada.");
 
     public void Close(DateTime utcNow)
     {

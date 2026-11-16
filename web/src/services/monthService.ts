@@ -1,4 +1,4 @@
-import type { Entry, EntryInput, Group, MonthDetail, MonthView, PurchaseInput } from '@/models/month'
+import type { Entry, EntryInput, Group, MonthDetail, MonthNote, MonthNoteInput, MonthView, PurchaseInput } from '@/models/month'
 import { api } from './api'
 
 export const monthService = {
@@ -10,8 +10,14 @@ export const monthService = {
   open: (workspaceId: number, year: number, month: number, copyFromPrevious: boolean) =>
     api.post<MonthDetail>(`/workspaces/${workspaceId}/months`, { year, month, copyFromPrevious }),
 
-  updateNotes: (workspaceId: number, monthId: number, notes: string | null) =>
-    api.put<void>(`/workspaces/${workspaceId}/months/${monthId}/notes`, { notes }),
+  createNote: (workspaceId: number, monthId: number, input: MonthNoteInput) =>
+    api.post<MonthNote>(`/workspaces/${workspaceId}/months/${monthId}/notes`, input),
+
+  updateNote: (workspaceId: number, monthId: number, noteId: number, input: MonthNoteInput) =>
+    api.put<void>(`/workspaces/${workspaceId}/months/${monthId}/notes/${noteId}`, input),
+
+  deleteNote: (workspaceId: number, monthId: number, noteId: number) =>
+    api.delete<void>(`/workspaces/${workspaceId}/months/${monthId}/notes/${noteId}`),
 
   close: (workspaceId: number, monthId: number) => api.post<void>(`/workspaces/${workspaceId}/months/${monthId}/close`),
 

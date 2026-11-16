@@ -23,14 +23,30 @@ public class MonthController(IMediator mediator) : BaseController
         return HandleCreated(result, $"api/v1/workspaces/{workspaceId}/months/{command.Year}/{command.Month}");
     }
 
-    /// <summary>Atualiza as anotações do mês.</summary>
-    [HttpPut("{monthId:int}/notes")]
-    public async Task<IActionResult> UpdateNotesAsync([FromRoute] int workspaceId, [FromRoute] int monthId, [FromBody] UpdateMonthNotesCommand command, CancellationToken ct)
+    /// <summary>Adiciona uma anotação ao mês.</summary>
+    [HttpPost("{monthId:int}/notes")]
+    public async Task<IActionResult> CreateNoteAsync([FromRoute] int workspaceId, [FromRoute] int monthId, [FromBody] CreateMonthNoteCommand command, CancellationToken ct)
     {
         command.WorkspaceId = workspaceId;
         command.MonthId = monthId;
+        var result = await mediator.Send(command, ct);
+        return HandleCreated(result, $"api/v1/workspaces/{workspaceId}/months/{monthId}/notes/{result.Value?.Id}");
+    }
+
+    /// <summary>Altera uma anotação do mês.</summary>
+    [HttpPut("{monthId:int}/notes/{noteId:int}")]
+    public async Task<IActionResult> UpdateNoteAsync([FromRoute] int workspaceId, [FromRoute] int monthId, [FromRoute] int noteId, [FromBody] UpdateMonthNoteCommand command, CancellationToken ct)
+    {
+        command.WorkspaceId = workspaceId;
+        command.MonthId = monthId;
+        command.NoteId = noteId;
         return HandleNoContent(await mediator.Send(command, ct));
     }
+
+    /// <summary>Exclui uma anotação do mês.</summary>
+    [HttpDelete("{monthId:int}/notes/{noteId:int}")]
+    public async Task<IActionResult> DeleteNoteAsync([FromRoute] int workspaceId, [FromRoute] int monthId, [FromRoute] int noteId, CancellationToken ct)
+        => HandleNoContent(await mediator.Send(new DeleteMonthNoteCommand { WorkspaceId = workspaceId, MonthId = monthId, NoteId = noteId }, ct));
 
     /// <summary>Fecha o mês (bloqueia alterações).</summary>
     [HttpPost("{monthId:int}/close")]

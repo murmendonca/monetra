@@ -576,11 +576,6 @@ namespace Monetra.Infra.Migrations
                         .HasColumnName("created_at")
                         .HasDefaultValueSql("now()");
 
-                    b.Property<string>("Notes")
-                        .HasMaxLength(4000)
-                        .HasColumnType("character varying(4000)")
-                        .HasColumnName("notes");
-
                     b.Property<DateOnly>("Reference")
                         .HasColumnType("date")
                         .HasColumnName("reference");
@@ -606,6 +601,65 @@ namespace Monetra.Infra.Migrations
                         {
                             t.HasCheckConstraint("ck_month_reference_first_day", "extract(day from reference) = 1");
                         });
+                });
+
+            modelBuilder.Entity("Monetra.Domain.Entities.MonthNote", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("content");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<int>("MonthId")
+                        .HasColumnType("integer")
+                        .HasColumnName("month_id");
+
+                    b.Property<string>("Title")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("title");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<Guid>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_month_note");
+
+                    b.HasIndex("CreatedBy")
+                        .HasDatabaseName("ix_month_note_created_by");
+
+                    b.HasIndex("MonthId")
+                        .HasDatabaseName("ix_month_note_month_id");
+
+                    b.HasIndex("UpdatedBy")
+                        .HasDatabaseName("ix_month_note_updated_by");
+
+                    b.ToTable("month_note", "monetra");
                 });
 
             modelBuilder.Entity("Monetra.Domain.Entities.Profile", b =>
@@ -991,12 +1045,14 @@ namespace Monetra.Infra.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_invitation_profiles_invited_by");
 
-                    b.HasOne("Monetra.Domain.Entities.Workspace", null)
+                    b.HasOne("Monetra.Domain.Entities.Workspace", "Workspace")
                         .WithMany()
                         .HasForeignKey("WorkspaceId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_invitation_workspaces_workspace_id");
+
+                    b.Navigation("Workspace");
                 });
 
             modelBuilder.Entity("Monetra.Domain.Entities.Month", b =>
@@ -1007,6 +1063,32 @@ namespace Monetra.Infra.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_month_workspaces_workspace_id");
+                });
+
+            modelBuilder.Entity("Monetra.Domain.Entities.MonthNote", b =>
+                {
+                    b.HasOne("Monetra.Domain.Entities.Profile", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_month_note_profiles_created_by");
+
+                    b.HasOne("Monetra.Domain.Entities.Month", "Month")
+                        .WithMany("Notes")
+                        .HasForeignKey("MonthId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_month_note_month_month_id");
+
+                    b.HasOne("Monetra.Domain.Entities.Profile", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_month_note_profiles_updated_by");
+
+                    b.Navigation("Month");
                 });
 
             modelBuilder.Entity("Monetra.Domain.Entities.Recurrence", b =>
@@ -1072,6 +1154,8 @@ namespace Monetra.Infra.Migrations
             modelBuilder.Entity("Monetra.Domain.Entities.Month", b =>
                 {
                     b.Navigation("Entries");
+
+                    b.Navigation("Notes");
                 });
 
             modelBuilder.Entity("Monetra.Domain.Entities.Workspace", b =>
