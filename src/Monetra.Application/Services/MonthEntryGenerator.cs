@@ -6,10 +6,15 @@ namespace Monetra.Application.Services;
 public class MonthEntryGenerator(
     IRecurrenceRepository recurrenceRepository,
     IInstallmentPlanRepository installmentPlanRepository,
+    ICardRepository cardRepository,
     IMonthRepository monthRepository) : IMonthEntryGenerator
 {
     public async Task ApplyTemplatesAsync(Month month, Guid userId, CancellationToken ct = default)
     {
+        // Faturas primeiro: as compras parceladas no cartão entram dentro delas.
+        foreach (var card in await cardRepository.ListActiveAsync(month.WorkspaceId, ct))
+            month.ApplyCard(card, userId);
+
         foreach (var recurrence in await recurrenceRepository.ListApplicableAsync(month.WorkspaceId, month.Reference, ct))
             month.ApplyRecurrence(recurrence, userId);
 
@@ -39,5 +44,17 @@ public class MonthEntryGenerator(
     {
         var months = await monthRepository.ListOpenFromAsync(plan.WorkspaceId, from, ct);
         return months.SelectMany(m => m.Entries).Where(e => e.InstallmentPlanId == plan.Id && !e.IsPaid).ToList();
+    }
+
+    public async Task<int> ApplyToOpenMonthsAsync(Card card, DateOnly from, Guid userId, CancellationToken ct = default)
+    {
+        var months = await monthRepository.ListOpenFromAsync(card.WorkspaceId, from, ct);
+        return months.Count(m => m.ApplyCard(card, userId));
+    }
+
+    public async Task<IReadOnlyList<Entry>> PendingBillsAsync(Card card, DateOnly from, CancellationToken ct = default)
+    {
+        var months = await monthRepository.ListOpenFromAsync(card.WorkspaceId, from, ct);
+        return months.SelectMany(m => m.Entries).Where(e => e.CardId == card.Id && !e.IsPaid).ToList();
     }
 }

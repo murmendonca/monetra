@@ -36,6 +36,8 @@ export interface InstallmentPlan {
   remainingAmount: number
   endedEarly: boolean
   finished: boolean
+  cardId: number | null
+  cardName: string | null
 }
 
 export interface TemplateData {

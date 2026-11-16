@@ -61,7 +61,7 @@ export function EntryList({ groups, entries, readOnly, busyEntryId, onTogglePaid
                       />
                       <button
                         className="min-w-0 flex-1 text-left disabled:cursor-default"
-                        disabled={readOnly}
+                        disabled={readOnly && !entry.cardId}
                         onClick={() => onEdit(entry)}
                       >
                         <span className={`flex items-center gap-1.5 font-medium ${isPaid ? 'text-slate-500' : ''}`}>
@@ -78,6 +78,8 @@ export function EntryList({ groups, entries, readOnly, busyEntryId, onTogglePaid
                         <span className="block truncate text-xs text-slate-500">
                           {entry.dueDate ? `vence ${formatDate(entry.dueDate)}` : 'sem vencimento'}
                           {entry.paidOn && ` · ${paidLabel.toLowerCase()} em ${formatDate(entry.paidOn)}`}
+                          {entry.cardId && ` · ${entry.purchases.length > 0 ? `${entry.purchases.length} compra(s)` : 'toque para detalhar'}`}
+                          {entry.undetailedAmount ? ` · faltam ${formatCurrency(entry.undetailedAmount)}` : ''}
                           {entry.notes && ` · ${entry.notes}`}
                         </span>
                       </button>

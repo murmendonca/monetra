@@ -19,6 +19,8 @@ public class MonthRepository(AppDbContext context) : BaseRepository<Month, int>(
     private IQueryable<Month> WithEntries() =>
         DbSet.Include(m => m.Entries).ThenInclude(e => e.Group)
             .Include(m => m.Entries).ThenInclude(e => e.InstallmentPlan)
+            .Include(m => m.Entries).ThenInclude(e => e.Card)
+            .Include(m => m.Entries).ThenInclude(e => e.Purchases).ThenInclude(p => p.InstallmentPlan)
             .AsSplitQuery();
 
     public Task<Month?> FindAsync(int workspaceId, int monthId, CancellationToken ct = default) =>

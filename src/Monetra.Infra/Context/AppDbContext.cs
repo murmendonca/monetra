@@ -18,6 +18,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Entry> Entries => Set<Entry>();
     public DbSet<Recurrence> Recurrences => Set<Recurrence>();
     public DbSet<InstallmentPlan> InstallmentPlans => Set<InstallmentPlan>();
+    public DbSet<Card> Cards => Set<Card>();
+    public DbSet<CardPurchase> CardPurchases => Set<CardPurchase>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

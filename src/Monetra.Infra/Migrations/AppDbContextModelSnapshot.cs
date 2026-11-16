@@ -23,7 +23,83 @@ namespace Monetra.Infra.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
-            modelBuilder.Entity("Monetra.Domain.Entities.Entry", b =>
+            modelBuilder.Entity("Monetra.Domain.Entities.Card", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Active")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("active");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<int>("DueDay")
+                        .HasColumnType("integer")
+                        .HasColumnName("due_day");
+
+                    b.Property<int>("GroupId")
+                        .HasColumnType("integer")
+                        .HasColumnName("group_id");
+
+                    b.Property<string>("Holder")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("holder");
+
+                    b.Property<bool>("IsThirdParty")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_third_party");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("NameNormalized")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasColumnName("name_normalized")
+                        .HasComputedColumnSql("lower(name)", true);
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<int>("WorkspaceId")
+                        .HasColumnType("integer")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_card");
+
+                    b.HasIndex("GroupId")
+                        .HasDatabaseName("ix_card_group_id");
+
+                    b.HasIndex("WorkspaceId", "NameNormalized")
+                        .IsUnique()
+                        .HasDatabaseName("ix_card_workspace_id_name_normalized");
+
+                    b.ToTable("card", "monetra", t =>
+                        {
+                            t.HasCheckConstraint("ck_card_due_day", "due_day between 1 and 31");
+                        });
+                });
+
+            modelBuilder.Entity("Monetra.Domain.Entities.CardPurchase", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -46,6 +122,94 @@ namespace Monetra.Infra.Migrations
                     b.Property<Guid>("CreatedBy")
                         .HasColumnType("uuid")
                         .HasColumnName("created_by");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("description");
+
+                    b.Property<int>("EntryId")
+                        .HasColumnType("integer")
+                        .HasColumnName("entry_id");
+
+                    b.Property<int?>("InstallmentNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("installment_number");
+
+                    b.Property<int?>("InstallmentPlanId")
+                        .HasColumnType("integer")
+                        .HasColumnName("installment_plan_id");
+
+                    b.Property<DateOnly?>("PurchaseDate")
+                        .HasColumnType("date")
+                        .HasColumnName("purchase_date");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<int>("WorkspaceId")
+                        .HasColumnType("integer")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_card_purchase");
+
+                    b.HasIndex("CreatedBy")
+                        .HasDatabaseName("ix_card_purchase_created_by");
+
+                    b.HasIndex("EntryId")
+                        .HasDatabaseName("ix_card_purchase_entry_id");
+
+                    b.HasIndex("WorkspaceId")
+                        .HasDatabaseName("ix_card_purchase_workspace_id");
+
+                    b.HasIndex("InstallmentPlanId", "InstallmentNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ix_card_purchase_installment_plan_id_installment_number")
+                        .HasFilter("installment_plan_id is not null");
+
+                    b.ToTable("card_purchase", "monetra", t =>
+                        {
+                            t.HasCheckConstraint("ck_card_purchase_amount", "amount > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Monetra.Domain.Entities.Entry", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<int?>("CardId")
+                        .HasColumnType("integer")
+                        .HasColumnName("card_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<decimal?>("DeclaredAmount")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("declared_amount");
 
                     b.Property<string>("Description")
                         .IsRequired()
@@ -103,6 +267,9 @@ namespace Monetra.Infra.Migrations
                     b.HasKey("Id")
                         .HasName("pk_entry");
 
+                    b.HasIndex("CardId")
+                        .HasDatabaseName("ix_entry_card_id");
+
                     b.HasIndex("CreatedBy")
                         .HasDatabaseName("ix_entry_created_by");
 
@@ -122,6 +289,11 @@ namespace Monetra.Infra.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_entry_installment_plan_id_installment_number")
                         .HasFilter("installment_plan_id is not null");
+
+                    b.HasIndex("MonthId", "CardId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_entry_month_id_card_id")
+                        .HasFilter("card_id is not null");
 
                     b.HasIndex("MonthId", "RecurrenceId")
                         .IsUnique()
@@ -214,6 +386,10 @@ namespace Monetra.Infra.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<int?>("CardId")
+                        .HasColumnType("integer")
+                        .HasColumnName("card_id");
+
                     b.Property<DateTime>("CreatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
@@ -276,6 +452,9 @@ namespace Monetra.Infra.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_installment_plan");
+
+                    b.HasIndex("CardId")
+                        .HasDatabaseName("ix_installment_plan_card_id");
 
                     b.HasIndex("CreatedBy")
                         .HasDatabaseName("ix_installment_plan_created_by");
@@ -638,8 +817,67 @@ namespace Monetra.Infra.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Monetra.Domain.Entities.Card", b =>
+                {
+                    b.HasOne("Monetra.Domain.Entities.Group", "Group")
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_card_groups_group_id");
+
+                    b.HasOne("Monetra.Domain.Entities.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_card_workspaces_workspace_id");
+
+                    b.Navigation("Group");
+                });
+
+            modelBuilder.Entity("Monetra.Domain.Entities.CardPurchase", b =>
+                {
+                    b.HasOne("Monetra.Domain.Entities.Profile", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_card_purchase_profiles_created_by");
+
+                    b.HasOne("Monetra.Domain.Entities.Entry", "Entry")
+                        .WithMany("Purchases")
+                        .HasForeignKey("EntryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_card_purchase_entries_entry_id");
+
+                    b.HasOne("Monetra.Domain.Entities.InstallmentPlan", "InstallmentPlan")
+                        .WithMany()
+                        .HasForeignKey("InstallmentPlanId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_card_purchase_installment_plans_installment_plan_id");
+
+                    b.HasOne("Monetra.Domain.Entities.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_card_purchase_workspaces_workspace_id");
+
+                    b.Navigation("Entry");
+
+                    b.Navigation("InstallmentPlan");
+                });
+
             modelBuilder.Entity("Monetra.Domain.Entities.Entry", b =>
                 {
+                    b.HasOne("Monetra.Domain.Entities.Card", "Card")
+                        .WithMany()
+                        .HasForeignKey("CardId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_entry_card_card_id");
+
                     b.HasOne("Monetra.Domain.Entities.Profile", null)
                         .WithMany()
                         .HasForeignKey("CreatedBy")
@@ -687,6 +925,8 @@ namespace Monetra.Infra.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_entry_workspaces_workspace_id");
 
+                    b.Navigation("Card");
+
                     b.Navigation("Group");
 
                     b.Navigation("InstallmentPlan");
@@ -710,6 +950,12 @@ namespace Monetra.Infra.Migrations
 
             modelBuilder.Entity("Monetra.Domain.Entities.InstallmentPlan", b =>
                 {
+                    b.HasOne("Monetra.Domain.Entities.Card", "Card")
+                        .WithMany()
+                        .HasForeignKey("CardId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_installment_plan_card_card_id");
+
                     b.HasOne("Monetra.Domain.Entities.Profile", null)
                         .WithMany()
                         .HasForeignKey("CreatedBy")
@@ -730,6 +976,8 @@ namespace Monetra.Infra.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_installment_plan_workspaces_workspace_id");
+
+                    b.Navigation("Card");
 
                     b.Navigation("Group");
                 });
@@ -814,6 +1062,11 @@ namespace Monetra.Infra.Migrations
                         .HasConstraintName("fk_workspace_member_workspace_workspace_id");
 
                     b.Navigation("Workspace");
+                });
+
+            modelBuilder.Entity("Monetra.Domain.Entities.Entry", b =>
+                {
+                    b.Navigation("Purchases");
                 });
 
             modelBuilder.Entity("Monetra.Domain.Entities.Month", b =>

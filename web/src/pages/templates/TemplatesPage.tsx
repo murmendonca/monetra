@@ -115,7 +115,7 @@ export function TemplatesPage() {
                   <button className="min-w-0 flex-1 text-left disabled:cursor-default" disabled={!canEdit} onClick={() => openDialog({ kind: 'plan', item: p })}>
                     <span className="block truncate font-medium">{p.description}</span>
                     <span className="block truncate text-xs text-slate-500">
-                      {p.groupName} · {p.totalInstallments}× {formatCurrency(p.installmentAmount)} · até {monthLabel(p.lastYear, p.lastMonth)}
+                      {p.cardName ? `cartão ${p.cardName}` : p.groupName} · {p.totalInstallments}× {formatCurrency(p.installmentAmount)} · até {monthLabel(p.lastYear, p.lastMonth)}
                       {p.endedEarly && ' · encerrado antes'}
                     </span>
                   </button>

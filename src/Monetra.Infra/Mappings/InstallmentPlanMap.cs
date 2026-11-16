@@ -28,6 +28,8 @@ public class InstallmentPlanMap : IEntityTypeConfiguration<InstallmentPlan>
         builder.HasOne(p => p.Group).WithMany().HasForeignKey(p => p.GroupId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Profile>().WithMany().HasForeignKey(p => p.CreatedBy).OnDelete(DeleteBehavior.Restrict);
 
+        builder.HasOne(p => p.Card).WithMany().HasForeignKey(p => p.CardId).OnDelete(DeleteBehavior.SetNull);
+
         builder.HasIndex(p => p.WorkspaceId);
     }
 }

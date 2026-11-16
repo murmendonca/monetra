@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Navigate, useParams } from 'react-router-dom'
+import { BillDetail } from '@/components/month/BillDetail'
 import { EntryForm } from '@/components/month/EntryForm'
 import { EntryList } from '@/components/month/EntryList'
 import { MonthNavigator } from '@/components/month/MonthNavigator'
@@ -14,7 +15,7 @@ import { useWorkspace } from '@/hooks/useWorkspace'
 import { currentMonth } from '@/lib/format'
 import type { Entry, Group, MonthDetail } from '@/models/month'
 
-type EditorState = { mode: 'create'; groupId?: number } | { mode: 'edit'; entry: Entry } | null
+type EditorState = { mode: 'create'; groupId?: number } | { mode: 'edit'; entry: Entry } | { mode: 'bill'; entryId: number } | null
 
 export function CurrentMonthRedirect() {
   const { year, month } = currentMonth()
@@ -109,7 +110,7 @@ function OpenedMonth({
         readOnly={readOnly}
         busyEntryId={busyEntryId}
         onTogglePaid={(entry) => actions.setPaid.mutate({ entryId: entry.id, paid: entry.status !== 'Paid' })}
-        onEdit={(entry) => setEditor({ mode: 'edit', entry })}
+        onEdit={(entry) => setEditor(entry.cardId ? { mode: 'bill', entryId: entry.id } : { mode: 'edit', entry })}
         onDelete={handleDelete}
         onAdd={(groupId) => {
           actions.createEntry.reset()
@@ -126,7 +127,18 @@ function OpenedMonth({
       />
 
       <Dialog
-        open={editor !== null}
+        open={editor?.mode === 'bill'}
+        title={`Fatura ${detail.entries.find((e) => editor?.mode === 'bill' && e.id === editor.entryId)?.description ?? ''}`}
+        onClose={() => setEditor(null)}
+      >
+        {editor?.mode === 'bill' && (() => {
+          const bill = detail.entries.find((e) => e.id === editor.entryId)
+          return bill ? <BillDetail bill={bill} readOnly={readOnly} actions={actions} /> : null
+        })()}
+      </Dialog>
+
+      <Dialog
+        open={editor?.mode === 'create' || editor?.mode === 'edit'}
         title={editor?.mode === 'edit' ? 'Editar lançamento' : 'Novo lançamento'}
         onClose={() => {
           setEditor(null)

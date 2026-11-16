@@ -22,7 +22,9 @@ public record InstallmentPlanResponse(
     int RemainingInstallments,
     decimal RemainingAmount,
     bool EndedEarly,
-    bool Finished)
+    bool Finished,
+    int? CardId,
+    string? CardName)
 {
     /// <param name="paidInApp">Parcelas pagas registradas no Monetra.</param>
     public static InstallmentPlanResponse From(InstallmentPlan p, int paidInApp, DateOnly currentMonth)
@@ -38,6 +40,8 @@ public record InstallmentPlanResponse(
             p.FirstMonth.Year, p.FirstMonth.Month, p.LastMonth.Year, p.LastMonth.Month,
             p.DueDay, p.Notes, paid, remaining, remaining * p.InstallmentAmount,
             EndedEarly: p.EndedAfterMonth is not null,
-            Finished: p.IsFinished(currentMonth));
+            Finished: p.IsFinished(currentMonth),
+            p.CardId,
+            p.Card?.Name);
     }
 }

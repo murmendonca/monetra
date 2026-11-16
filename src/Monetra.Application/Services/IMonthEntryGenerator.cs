@@ -14,6 +14,12 @@ public interface IMonthEntryGenerator
     /// <summary>Lança as parcelas nos meses já abertos que o parcelamento cobre. Retorna quantos meses recebeu.</summary>
     Task<int> ApplyToOpenMonthsAsync(InstallmentPlan plan, Guid userId, CancellationToken ct = default);
 
+    /// <summary>Cria a fatura do cartão nos meses abertos a partir de <paramref name="from"/>. Retorna quantas criou.</summary>
+    Task<int> ApplyToOpenMonthsAsync(Card card, DateOnly from, Guid userId, CancellationToken ct = default);
+
+    /// <summary>Faturas não pagas do cartão em meses abertos a partir de <paramref name="from"/>.</summary>
+    Task<IReadOnlyList<Entry>> PendingBillsAsync(Card card, DateOnly from, CancellationToken ct = default);
+
     /// <summary>Lançamentos pendentes (não pagos) da recorrência em meses abertos a partir de <paramref name="from"/>.</summary>
     Task<IReadOnlyList<Entry>> PendingEntriesAsync(Recurrence recurrence, DateOnly from, CancellationToken ct = default);
 

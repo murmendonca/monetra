@@ -27,8 +27,12 @@ public class InstallmentPlan : Entity<int>
     /// <summary>Preenchido quando o parcelamento é encerrado antes do fim (quitação antecipada).</summary>
     public DateOnly? EndedAfterMonth { get; private set; }
 
+    /// <summary>Compra parcelada no cartão: as parcelas entram como compras nas faturas deste cartão.</summary>
+    public int? CardId { get; private set; }
+
     public Guid CreatedBy { get; private set; }
     public Group? Group { get; private set; }
+    public Card? Card { get; private set; }
 
     private InstallmentPlan()
     { }
@@ -49,6 +53,19 @@ public class InstallmentPlan : Entity<int>
         FirstInstallmentNumber = firstInstallmentNumber;
         FirstMonth = Recurrence.EnsureFirstDay(firstMonth);
         CreatedBy = userId;
+    }
+
+    /// <summary>Compra parcelada no cartão, começando na fatura do mês informado.</summary>
+    public static InstallmentPlan ForCard(Card card, string description, decimal installmentAmount, int totalInstallments,
+        DateOnly firstMonth, Guid userId)
+    {
+        var plan = new InstallmentPlan(card.Group ?? throw new DomainException("Grupo do cartão não carregado."),
+            description, installmentAmount, totalInstallments, firstInstallmentNumber: 1, firstMonth, card.DueDay, notes: null, userId)
+        {
+            Card = card,
+            CardId = card.Id == 0 ? null : card.Id
+        };
+        return plan;
     }
 
     /// <summary>Último mês com parcela (considerando encerramento antecipado).</summary>

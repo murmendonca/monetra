@@ -1,0 +1,81 @@
+import { useState } from 'react'
+import { CardForm } from '@/components/cards/CardForm'
+import { Alert } from '@/components/ui/Alert'
+import { Button } from '@/components/ui/Button'
+import { Card as Panel } from '@/components/ui/Card'
+import { Dialog } from '@/components/ui/Dialog'
+import { useCardActions, useCards } from '@/hooks/useCards'
+import { useGroups } from '@/hooks/useMonth'
+import { useWorkspace } from '@/hooks/useWorkspace'
+import type { Card } from '@/models/card'
+
+export function CardsPage() {
+  const { active } = useWorkspace()
+  const canEdit = active.role !== 'Viewer'
+  const { data: groups = [] } = useGroups(active.id)
+  const { data: cards, isLoading, error } = useCards(active.id)
+  const actions = useCardActions(active.id)
+  const [editing, setEditing] = useState<{ card?: Card } | null>(null)
+  const mutation = editing?.card ? actions.update : actions.create
+
+  function open(card?: Card) {
+    actions.create.reset()
+    actions.update.reset()
+    setEditing({ card })
+  }
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight">Cartões</h1>
+        <p className="text-sm text-slate-600">Cada cartão ativo ganha uma fatura em todo mês aberto. Informe o total ou detalhe as compras.</p>
+      </div>
+
+      <Panel title="Seus cartões" actions={canEdit && <Button variant="secondary" onClick={() => open()}>+ Novo</Button>}>
+        {isLoading && <p className="text-sm text-slate-500">Carregando…</p>}
+        {error && <Alert>{error.message}</Alert>}
+        {cards?.length === 0 && <p className="text-sm text-slate-500">Nenhum cartão cadastrado.</p>}
+        <ul className="divide-y divide-slate-100">
+          {cards?.map((card) => (
+            <li key={card.id} className={`flex items-center gap-3 py-3 ${card.active ? '' : 'opacity-60'}`}>
+              <button className="min-w-0 flex-1 text-left disabled:cursor-default" disabled={!canEdit} onClick={() => open(card)}>
+                <span className="flex items-center gap-2 font-medium">
+                  <span className="truncate">{card.name}</span>
+                  {card.isThirdParty && <span className="shrink-0 rounded bg-amber-50 px-1.5 text-[11px] font-semibold text-amber-800">terceiro</span>}
+                  {!card.active && <span className="shrink-0 rounded bg-slate-100 px-1.5 text-[11px] font-semibold text-slate-600">inativo</span>}
+                </span>
+                <span className="block truncate text-xs text-slate-500">
+                  {card.holder ? `${card.holder} · ` : ''}vence dia {card.dueDay}
+                </span>
+              </button>
+              {canEdit && (
+                <Button
+                  variant="ghost"
+                  loading={actions.setActive.isPending && actions.setActive.variables?.id === card.id}
+                  onClick={() => actions.setActive.mutate({ id: card.id, active: !card.active })}
+                >
+                  {card.active ? 'Desativar' : 'Reativar'}
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+        {actions.setActive.error && <Alert>{actions.setActive.error.message}</Alert>}
+      </Panel>
+
+      <Dialog open={editing !== null} title={editing?.card ? 'Editar cartão' : 'Novo cartão'} onClose={() => setEditing(null)}>
+        <CardForm
+          groups={groups}
+          card={editing?.card}
+          submitting={mutation.isPending}
+          error={mutation.error?.message}
+          onSubmit={(input) =>
+            editing?.card
+              ? actions.update.mutate({ id: editing.card.id, input }, { onSuccess: () => setEditing(null) })
+              : actions.create.mutate(input, { onSuccess: () => setEditing(null) })
+          }
+        />
+      </Dialog>
+    </div>
+  )
+}

@@ -21,6 +21,16 @@ public class Entry : Entity<int>
     public int? RecurrenceId { get; private set; }
     public int? InstallmentPlanId { get; private set; }
     public int? InstallmentNumber { get; private set; }
+
+    /// <summary>Fatura de cartão: o cartão a que pertence.</summary>
+    public int? CardId { get; private set; }
+
+    /// <summary>
+    /// Fatura detalhada: total informado manualmente antes/além das compras. Serve para mostrar quanto
+    /// ainda falta detalhar. Nulo quando não houve total manual.
+    /// </summary>
+    public decimal? DeclaredAmount { get; private set; }
+
     public Guid CreatedBy { get; private set; }
     public Guid UpdatedBy { get; private set; }
 
@@ -28,6 +38,10 @@ public class Entry : Entity<int>
     public Group? Group { get; private set; }
     public InstallmentPlan? InstallmentPlan { get; private set; }
     public Recurrence? Recurrence { get; private set; }
+    public Card? Card { get; private set; }
+
+    private readonly List<CardPurchase> _purchases = [];
+    public IReadOnlyCollection<CardPurchase> Purchases => _purchases;
 
     private Entry()
     { }
@@ -43,14 +57,114 @@ public class Entry : Entity<int>
     }
 
     public bool IsPaid => PaidOn is not null;
-    public bool IsGenerated => RecurrenceId is not null || InstallmentPlanId is not null || Recurrence is not null || InstallmentPlan is not null;
+    public bool IsGenerated =>
+        RecurrenceId is not null || InstallmentPlanId is not null || Recurrence is not null || InstallmentPlan is not null || IsCardBill;
+
+    public bool IsCardBill => CardId is not null || Card is not null;
+    public bool HasPurchases => _purchases.Count > 0;
 
     public void Update(Group group, string description, decimal amount, int? dueDay, string? notes, Guid userId)
     {
         EnsureMonthOpen();
         SetGroup(group);
-        SetData(description, amount, dueDay, notes);
+
+        if (HasPurchases)
+        {
+            // Fatura detalhada: o total é a soma das compras; o valor digitado fica como total declarado.
+            SetData(description, PurchasesTotal, dueDay, notes);
+            DeclaredAmount = amount;
+        }
+        else
+        {
+            SetData(description, amount, dueDay, notes);
+        }
+
         UpdatedBy = userId;
+    }
+
+    public decimal PurchasesTotal => _purchases.Sum(p => p.Amount);
+
+    /// <summary>Quanto do total declarado ainda não foi detalhado em compras (nunca negativo).</summary>
+    public decimal? UndetailedAmount =>
+        HasPurchases && DeclaredAmount is decimal declared ? Math.Max(declared - PurchasesTotal, 0) : null;
+
+    public CardPurchase AddPurchase(string description, decimal amount, DateOnly? purchaseDate, Guid userId)
+    {
+        EnsureCardBillOpen();
+        var purchase = new CardPurchase(this, description, amount, purchaseDate, userId);
+        AttachPurchase(purchase, userId);
+        return purchase;
+    }
+
+    public void UpdatePurchase(CardPurchase purchase, string description, decimal amount, DateOnly? purchaseDate, Guid userId)
+    {
+        EnsureCardBillOpen();
+        EnsureOwnPurchase(purchase);
+        purchase.Update(description, amount, purchaseDate);
+        RecalculateFromPurchases(userId);
+    }
+
+    public void RemovePurchase(CardPurchase purchase, Guid userId)
+    {
+        EnsureCardBillOpen();
+        EnsureOwnPurchase(purchase);
+        _purchases.Remove(purchase);
+
+        if (!HasPurchases)
+        {
+            // Voltou a ser fatura por total: usa o total declarado, se houver.
+            Amount = DeclaredAmount ?? 0m;
+            DeclaredAmount = null;
+            UpdatedBy = userId;
+        }
+        else
+        {
+            RecalculateFromPurchases(userId);
+        }
+    }
+
+    /// <summary>Adiciona a parcela de uma compra parcelada no cartão, se ainda não estiver na fatura.</summary>
+    internal bool AddInstallmentPurchase(InstallmentPlan plan, int number, Guid userId)
+    {
+        if (_purchases.Any(p => (p.InstallmentPlanId == plan.Id && plan.Id != 0) || ReferenceEquals(p.InstallmentPlan, plan)))
+            return false;
+
+        AttachPurchase(CardPurchase.FromInstallment(this, plan, number, userId), userId);
+        return true;
+    }
+
+    private void AttachPurchase(CardPurchase purchase, Guid userId)
+    {
+        // Primeira compra numa fatura que tinha total manual: guarda o total para mostrar o que falta detalhar.
+        if (!HasPurchases && Amount > 0)
+            DeclaredAmount = Amount;
+
+        _purchases.Add(purchase);
+        RecalculateFromPurchases(userId);
+    }
+
+    private void RecalculateFromPurchases(Guid userId)
+    {
+        var total = PurchasesTotal;
+        if (total > MaxAmount)
+            throw new DomainException("O total da fatura excede o limite.");
+
+        Amount = total;
+        UpdatedBy = userId;
+    }
+
+    private void EnsureCardBillOpen()
+    {
+        if (!IsCardBill)
+            throw new DomainException("Compras só podem ser lançadas em faturas de cartão.");
+
+        EnsureMonthOpen();
+    }
+
+    private void EnsureOwnPurchase(CardPurchase purchase)
+    {
+        if (!_purchases.Contains(purchase))
+            throw new DomainException("A compra não pertence a esta fatura.");
     }
 
     public void MarkPaid(DateOnly paidOn, Guid userId)
@@ -101,6 +215,14 @@ public class Entry : Entity<int>
             InstallmentNumber = number
         };
     }
+
+    internal static Entry FromCard(Month month, Card card, Guid userId) =>
+        new(month, card.Group ?? throw new DomainException("Grupo do cartão não carregado."),
+            card.Name, 0m, card.DueDay, notes: null, userId)
+        {
+            Card = card,
+            CardId = card.Id == 0 ? null : card.Id
+        };
 
     internal Entry CopyTo(Month target, Guid userId) =>
         new(target, Group ?? throw new DomainException("Grupo do lançamento não carregado."),

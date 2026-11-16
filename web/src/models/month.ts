@@ -24,6 +24,26 @@ export interface Entry {
   installmentPlanId: number | null
   installmentNumber: number | null
   installmentTotal: number | null
+  cardId: number | null
+  declaredAmount: number | null
+  undetailedAmount: number | null
+  purchases: CardPurchase[]
+}
+
+export interface CardPurchase {
+  id: number
+  description: string
+  amount: number
+  purchaseDate: string | null
+  installmentPlanId: number | null
+  installmentNumber: number | null
+  installmentTotal: number | null
+}
+
+export interface PurchaseInput {
+  description: string
+  amount: number
+  purchaseDate: string | null
 }
 
 export interface GroupTotal {

@@ -101,11 +101,40 @@ public class Month : Entity<int>
         if (IsClosed || plan.WorkspaceId != WorkspaceId || plan.InstallmentNumberFor(Reference) is not int number)
             return false;
 
+        // Compra parcelada no cartão: a parcela entra como compra na fatura do cartão.
+        if (plan.CardId is not null || plan.Card is not null)
+        {
+            var card = plan.Card ?? throw new DomainException("Cartão do parcelamento não carregado.");
+            var bill = FindBill(card) ?? AddBill(card, userId);
+            return bill.AddInstallmentPurchase(plan, number, userId);
+        }
+
         if (_entries.Any(e => (e.InstallmentPlanId == plan.Id && plan.Id != 0) || ReferenceEquals(e.InstallmentPlan, plan)))
             return false;
 
         _entries.Add(Entry.FromInstallment(this, plan, plan.Group ?? throw new DomainException("Grupo do parcelamento não carregado."), number, userId));
         return true;
+    }
+
+    /// <summary>Cria a fatura do cartão neste mês (valor zero), se ainda não existir. Retorna se criou.</summary>
+    public bool ApplyCard(Card card, Guid userId)
+    {
+        if (IsClosed || card.WorkspaceId != WorkspaceId || !card.Active || FindBill(card) is not null)
+            return false;
+
+        AddBill(card, userId);
+        return true;
+    }
+
+    public Entry? FindBill(Card card) =>
+        _entries.FirstOrDefault(e => (e.CardId == card.Id && card.Id != 0) || ReferenceEquals(e.Card, card));
+
+    private Entry AddBill(Card card, Guid userId)
+    {
+        EnsureOpen();
+        var bill = Entry.FromCard(this, card, userId);
+        _entries.Add(bill);
+        return bill;
     }
 
     public void EnsureOpen()

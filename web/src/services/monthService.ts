@@ -1,4 +1,4 @@
-import type { Entry, EntryInput, Group, MonthDetail, MonthView } from '@/models/month'
+import type { Entry, EntryInput, Group, MonthDetail, MonthView, PurchaseInput } from '@/models/month'
 import { api } from './api'
 
 export const monthService = {
@@ -27,4 +27,13 @@ export const monthService = {
     api.put<Entry>(`/workspaces/${workspaceId}/entries/${entryId}/paid`, { paid }),
 
   deleteEntry: (workspaceId: number, entryId: number) => api.delete<void>(`/workspaces/${workspaceId}/entries/${entryId}`),
+
+  addPurchase: (workspaceId: number, entryId: number, input: PurchaseInput & { installments: number }) =>
+    api.post<Entry>(`/workspaces/${workspaceId}/entries/${entryId}/purchases`, input),
+
+  updatePurchase: (workspaceId: number, entryId: number, purchaseId: number, input: PurchaseInput) =>
+    api.put<Entry>(`/workspaces/${workspaceId}/entries/${entryId}/purchases/${purchaseId}`, input),
+
+  deletePurchase: (workspaceId: number, entryId: number, purchaseId: number) =>
+    api.delete<Entry>(`/workspaces/${workspaceId}/entries/${entryId}/purchases/${purchaseId}`),
 }

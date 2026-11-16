@@ -6,6 +6,7 @@ import { useWorkspace } from '@/hooks/useWorkspace'
 const navItems = [
   { to: '/', label: 'Mês', match: '/mes' },
   { to: '/fixos', label: 'Fixos e parcelas', match: '/fixos' },
+  { to: '/cartoes', label: 'Cartões', match: '/cartoes' },
   { to: '/espacos', label: 'Espaços', match: '/espacos' },
 ]
 
@@ -43,7 +44,7 @@ function Header() {
         </div>
       </div>
 
-      <nav className="mx-auto flex max-w-5xl gap-1 px-4" aria-label="Principal">
+      <nav className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-4" aria-label="Principal">
         {navItems.map((item) => {
           const isActive = pathname.startsWith(item.match)
           return (
@@ -51,7 +52,7 @@ function Header() {
               key={item.to}
               to={item.to}
               aria-current={isActive ? 'page' : undefined}
-              className={`border-b-2 px-3 py-2 text-sm font-medium ${
+              className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium ${
                 isActive ? 'border-brand-700 text-brand-800' : 'border-transparent text-slate-600 hover:text-slate-900'
               }`}
             >
