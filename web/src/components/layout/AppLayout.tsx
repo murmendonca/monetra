@@ -3,11 +3,12 @@ import { useAuth } from '@/hooks/useAuth'
 import { WorkspaceProvider } from '@/contexts/WorkspaceProvider'
 import { useWorkspace } from '@/hooks/useWorkspace'
 
+// No celular o menu cabe inteiro na largura (sem rolar de lado): por isso o rótulo curto.
 const navItems = [
-  { to: '/', label: 'Mês', match: '/mes' },
-  { to: '/fixos', label: 'Fixos e parcelas', match: '/fixos' },
-  { to: '/cartoes', label: 'Cartões', match: '/cartoes' },
-  { to: '/espacos', label: 'Espaços', match: '/espacos' },
+  { to: '/', label: 'Mês', short: 'Mês', match: '/mes' },
+  { to: '/fixos', label: 'Fixos e parcelas', short: 'Fixos', match: '/fixos' },
+  { to: '/cartoes', label: 'Cartões', short: 'Cartões', match: '/cartoes' },
+  { to: '/espacos', label: 'Espaços', short: 'Espaços', match: '/espacos' },
 ]
 
 function Header() {
@@ -44,7 +45,7 @@ function Header() {
         </div>
       </div>
 
-      <nav className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-4" aria-label="Principal">
+      <nav className="mx-auto flex max-w-5xl px-2 sm:gap-1 sm:px-4" aria-label="Principal">
         {navItems.map((item) => {
           const isActive = pathname.startsWith(item.match)
           return (
@@ -52,11 +53,12 @@ function Header() {
               key={item.to}
               to={item.to}
               aria-current={isActive ? 'page' : undefined}
-              className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium ${
+              className={`flex-1 whitespace-nowrap border-b-2 px-1 py-2.5 text-center text-[13px] font-medium sm:flex-none sm:px-3 sm:py-2 sm:text-sm ${
                 isActive ? 'border-brand-700 text-brand-800' : 'border-transparent text-slate-600 hover:text-slate-900'
               }`}
             >
-              {item.label}
+              <span className="sm:hidden">{item.short}</span>
+              <span className="hidden sm:inline">{item.label}</span>
             </Link>
           )
         })}

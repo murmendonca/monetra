@@ -40,7 +40,7 @@ function MonthContent({ year, month }: { year: number; month: number }) {
   const actions = useMonthActions(active.id, year, month)
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       <div className="flex items-center justify-between gap-2">
         <MonthNavigator year={year} month={month} />
         {view?.detail && canEdit && <CloseMonthButton detail={view.detail} actions={actions} />}
@@ -108,36 +108,41 @@ function OpenedMonth({
 
       <SummaryCards summary={detail.summary} />
 
-      <EntryList
-        groups={groups}
-        entries={detail.entries}
-        readOnly={readOnly}
-        busyEntryId={busyEntryId}
-        onTogglePaid={(entry) => actions.setPaid.mutate({ entryId: entry.id, paid: entry.status !== 'Paid' })}
-        onEdit={(entry) => setEditor(entry.cardId ? { mode: 'bill', entryId: entry.id } : { mode: 'edit', entry })}
-        onAdd={(groupId) => {
-          actions.createEntry.reset()
-          setEditor({ mode: 'create', groupId })
-        }}
-      />
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <EntryList
+          groups={groups}
+          entries={detail.entries}
+          readOnly={readOnly}
+          busyEntryId={busyEntryId}
+          onTogglePaid={(entry) => actions.setPaid.mutate({ entryId: entry.id, paid: entry.status !== 'Paid' })}
+          onEdit={(entry) => setEditor(entry.cardId ? { mode: 'bill', entryId: entry.id } : { mode: 'edit', entry })}
+          onAdd={(groupId) => {
+            actions.createEntry.reset()
+            setEditor({ mode: 'create', groupId })
+          }}
+        />
 
-      <NotesCard
-        key={detail.notes ?? ''}
-        notes={detail.notes}
-        readOnly={readOnly}
-        saving={actions.updateNotes.isPending}
-        onSave={(notes) => actions.updateNotes.mutate({ monthId: detail.id, notes })}
-      />
+        <div className="lg:sticky lg:top-28">
+          <NotesCard
+            key={detail.notes ?? ''}
+            notes={detail.notes}
+            readOnly={readOnly}
+            saving={actions.updateNotes.isPending}
+            onSave={(notes) => actions.updateNotes.mutate({ monthId: detail.id, notes })}
+          />
+        </div>
+      </div>
 
       <Dialog
         open={editor?.mode === 'bill'}
         title={`Fatura ${detail.entries.find((e) => editor?.mode === 'bill' && e.id === editor.entryId)?.description ?? ''}`}
         onClose={() => setEditor(null)}
       >
-        {editor?.mode === 'bill' && (() => {
-          const bill = detail.entries.find((e) => e.id === editor.entryId)
-          return bill ? <BillDetail bill={bill} readOnly={readOnly} actions={actions} onDelete={() => handleDelete(bill)} /> : null
-        })()}
+        {editor?.mode === 'bill' &&
+          (() => {
+            const bill = detail.entries.find((e) => e.id === editor.entryId)
+            return bill ? <BillDetail bill={bill} readOnly={readOnly} actions={actions} onDelete={() => handleDelete(bill)} /> : null
+          })()}
       </Dialog>
 
       <Dialog

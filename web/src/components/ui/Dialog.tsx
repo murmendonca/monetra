@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react'
+import { CloseIcon } from './icons'
 
 interface DialogProps {
   open: boolean
@@ -40,8 +41,8 @@ export function Dialog({ open, title, onClose, children }: DialogProps) {
     >
       <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-5 py-3">
         <h2 className="truncate text-base font-semibold">{title}</h2>
-        <button onClick={onClose} aria-label="Fechar" className="-mr-2 min-h-11 min-w-11 shrink-0 rounded-lg text-2xl leading-none text-slate-500 hover:bg-slate-100">
-          ×
+        <button onClick={onClose} aria-label="Fechar" className="-mr-2 flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900">
+          <CloseIcon />
         </button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">

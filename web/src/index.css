@@ -16,4 +16,21 @@ html, body, #root {
 
 body {
   @apply bg-slate-50 text-slate-900 antialiased;
+  /* Rede de proteção: nada arrasta a página para o lado no celular ("clip" mantém o cabeçalho fixo funcionando). */
+  overflow-x: clip;
+}
+
+/* Superfícies do navegador no tom da marca. */
+::selection {
+  background-color: var(--color-brand-100);
+  color: var(--color-brand-800);
+}
+
+:root {
+  caret-color: var(--color-brand-700);
+  accent-color: var(--color-brand-700);
+}
+
+:focus-visible {
+  outline-color: var(--color-brand-600);
 }

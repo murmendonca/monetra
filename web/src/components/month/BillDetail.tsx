@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { TextField } from '@/components/ui/TextField'
+import { CloseIcon } from '@/components/ui/icons'
 import type { MonthActions } from '@/hooks/useMonth'
 import { formatAmountInput, formatCurrency, formatDate, parseCurrency } from '@/lib/format'
 import type { Entry } from '@/models/month'
@@ -55,9 +56,9 @@ export function BillDetail({ bill, readOnly, actions, onDelete }: Props) {
                   onClick={() => actions.deletePurchase.mutate({ entryId: bill.id, purchaseId: p.id })}
                   disabled={actions.deletePurchase.isPending}
                   aria-label={`Remover ${p.description}`}
-                  className="min-h-11 min-w-11 shrink-0 rounded-lg text-xl text-slate-400 hover:bg-red-50 hover:text-red-700"
+                  className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-700"
                 >
-                  ×
+                  <CloseIcon className="size-4" />
                 </button>
               )}
             </li>
