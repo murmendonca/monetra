@@ -25,6 +25,17 @@ web/                    front-end
 - Node.js 20+
 - Um projeto Supabase (o plano Free basta)
 
+## Rodar tudo com um comando
+
+Com o Docker aberto:
+
+```bash
+./scripts/dev.sh          # site em http://localhost:5173
+./scripts/dev.sh --lan    # também pelo celular, na mesma rede Wi-Fi (o script mostra o endereço)
+```
+
+O script sobe o Supabase local, aplica as migrations e inicia a API e o site. Crie sua conta no site e confirme pelo e-mail que chega no Mailpit (http://127.0.0.1:54324). `Ctrl+C` para a API e o site; `npx supabase stop` desliga o Supabase (os dados ficam).
+
 ## Ambiente local com Docker (recomendado para desenvolver)
 
 O [Supabase CLI](https://supabase.com/docs/guides/local-development) sobe banco, login e um servidor de e-mail de teste em containers. Não precisa de conta na nuvem.
