@@ -52,7 +52,7 @@ cleanup() { kill "${API_PID:-}" "${WEB_PID:-}" 2>/dev/null || true; }
 trap cleanup EXIT INT TERM
 
 step "Iniciando a API (http://localhost:5100)"
-dotnet run --project src/Monetra.Api --launch-profile local > /tmp/monetra-api.log 2>&1 &
+dotnet run --project src/Monetra.Api > /tmp/monetra-api.log 2>&1 &
 API_PID=$!
 for _ in $(seq 1 90); do curl -sf http://localhost:5100/health >/dev/null && break; sleep 1; done
 curl -sf http://localhost:5100/health >/dev/null || { echo "A API não subiu. Veja /tmp/monetra-api.log"; exit 1; }

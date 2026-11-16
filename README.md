@@ -64,12 +64,12 @@ npx supabase start
 - O `supabase/seed.sql` cria as roles `monetra_migrator`/`monetra_app` e o schema `monetra` (senhas fixas, **só para uso local**).
 - `supabase/signing_keys.json` é a chave que assina os logins locais; fica fora do git.
 
-Aplique as migrations e rode a API com o perfil `local` (já aponta para o banco e o login locais):
+Aplique as migrations e rode a API (pelo terminal ou pela IDE). Em Development, o `appsettings.Development.json` já aponta para o banco, o login e o Mailpit locais:
 
 ```bash
 MONETRA_DB_MIGRATOR='Host=127.0.0.1;Port=54322;Database=postgres;Username=monetra_migrator;Password=monetra_migrator_local;SSL Mode=Disable' \
   dotnet ef database update --project src/Monetra.Infra --startup-project src/Monetra.Infra
-dotnet run --project src/Monetra.Api --launch-profile local
+dotnet run --project src/Monetra.Api
 ```
 
 No front, crie `web/.env.local` com:
@@ -135,7 +135,7 @@ dotnet ef migrations add <Nome> --project src/Monetra.Infra --startup-project sr
 
 ### 3. API
 
-Os segredos de desenvolvimento ficam em *user secrets* (fora do repositório):
+Para apontar a API local para o Supabase da nuvem, use *user secrets* (fora do repositório; eles sobrescrevem os valores locais do `appsettings.Development.json`):
 
 ```bash
 cd src/Monetra.Api
@@ -155,7 +155,7 @@ A API escolhe o envio pela configuração da seção `Email`:
 | Configuração | Envio |
 |---|---|
 | `Email__Resend__ApiKey` preenchida | API do [Resend](https://resend.com) (produção). O remetente `Email__From` precisa ser de um domínio verificado no Resend. |
-| `Email__Smtp__Host` preenchido | SMTP. O perfil `local` usa o Mailpit do Supabase local (`127.0.0.1:54325`); os e-mails aparecem em http://127.0.0.1:54324. |
+| `Email__Smtp__Host` preenchido | SMTP. O `appsettings.Development.json` usa o Mailpit do Supabase local (`127.0.0.1:54325`); os e-mails aparecem em http://127.0.0.1:54324. |
 | nenhum | Só registra no log. O link do convite também volta na resposta da API, para copiar. |
 
 `App__BaseUrl` é a URL do site usada nos links dos e-mails (padrão `http://localhost:5173`).
