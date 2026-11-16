@@ -5,5 +5,6 @@ export const workspaceService = {
   list: () => api.get<Workspace[]>('/workspaces'),
   create: (name: string) => api.post<Workspace>('/workspaces', { name }),
   rename: (id: number, name: string) => api.put<void>(`/workspaces/${id}`, { name }),
+  remove: (id: number) => api.delete<void>(`/workspaces/${id}`),
   members: (id: number) => api.get<WorkspaceMember[]>(`/workspaces/${id}/members`),
 }

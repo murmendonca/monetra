@@ -27,3 +27,11 @@ export function useRenameWorkspace() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: meQueryKey }),
   })
 }
+
+export function useDeleteWorkspace() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: workspaceService.remove,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: meQueryKey }),
+  })
+}

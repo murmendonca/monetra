@@ -2,11 +2,13 @@ import { useState, type FormEvent } from 'react'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
+import { Dialog } from '@/components/ui/Dialog'
 import { TextField } from '@/components/ui/TextField'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { SharingCard } from '@/components/workspaces/SharingCard'
+import { WorkspaceForm } from '@/components/workspaces/WorkspaceForm'
 import { useCreateWorkspace } from '@/hooks/useWorkspaces'
-import { workspaceRoleLabel } from '@/models/workspace'
+import { workspaceRoleLabel, type Workspace } from '@/models/workspace'
 
 function CreateWorkspaceForm() {
   const { setActiveId } = useWorkspace()
@@ -41,6 +43,7 @@ function CreateWorkspaceForm() {
 
 export function WorkspacesPage() {
   const { workspaces, active, setActiveId } = useWorkspace()
+  const [editing, setEditing] = useState<Workspace | null>(null)
 
   return (
     <div className="space-y-6">
@@ -56,13 +59,20 @@ export function WorkspacesPage() {
                   {workspaceRoleLabel[w.role]} · {w.memberCount} {w.memberCount === 1 ? 'pessoa' : 'pessoas'}
                 </p>
               </div>
-              {w.id === active.id ? (
-                <span className="text-sm font-semibold text-brand-700">Ativo</span>
-              ) : (
-                <Button variant="secondary" onClick={() => setActiveId(w.id)}>
-                  Usar
-                </Button>
-              )}
+              <div className="flex shrink-0 items-center gap-1">
+                {w.role === 'Owner' && (
+                  <Button variant="ghost" onClick={() => setEditing(w)} aria-label={`Editar ${w.name}`}>
+                    Editar
+                  </Button>
+                )}
+                {w.id === active.id ? (
+                  <span className="px-2 text-sm font-semibold text-brand-700">Ativo</span>
+                ) : (
+                  <Button variant="secondary" onClick={() => setActiveId(w.id)}>
+                    Usar
+                  </Button>
+                )}
+              </div>
             </li>
           ))}
         </ul>
@@ -70,6 +80,10 @@ export function WorkspacesPage() {
       </Card>
 
       <SharingCard />
+
+      <Dialog open={editing !== null} title="Editar espaço" onClose={() => setEditing(null)}>
+        {editing && <WorkspaceForm workspace={editing} onDone={() => setEditing(null)} />}
+      </Dialog>
     </div>
   )
 }

@@ -30,6 +30,11 @@ public class WorkspaceController(IMediator mediator) : BaseController
         return HandleNoContent(await mediator.Send(command, ct));
     }
 
+    /// <summary>Exclui o espaço e todos os dados dele (somente dono).</summary>
+    [HttpDelete("{workspaceId:int}")]
+    public async Task<IActionResult> DeleteAsync([FromRoute] int workspaceId, CancellationToken ct)
+        => HandleNoContent(await mediator.Send(new DeleteWorkspaceCommand { WorkspaceId = workspaceId }, ct));
+
     /// <summary>Lista os membros do espaço.</summary>
     [HttpGet("{workspaceId:int}/members")]
     public async Task<IActionResult> ListMembersAsync([FromRoute] int workspaceId, CancellationToken ct)
