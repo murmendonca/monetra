@@ -36,6 +36,20 @@ Com o Docker aberto:
 
 O script sobe o Supabase local, aplica as migrations e inicia a API e o site. Crie sua conta no site e confirme pelo e-mail que chega no Mailpit (http://127.0.0.1:54324). `Ctrl+C` para a API e o site; `npx supabase stop` desliga o Supabase (os dados ficam).
 
+## Importar a planilha antiga (opcional)
+
+O importador lê a planilha de gastos mensais (uma aba por mês) e cria os meses e lançamentos num espaço seu:
+
+```bash
+dotnet run --project src/Monetra.Importer -- --file "Planilha de gastos mensais.xlsx" --email voce@exemplo.com
+```
+
+- A conta precisa ter entrado no site pelo menos uma vez. O espaço padrão é "Planilha" (troque com `--workspace "Casa"`); ele é criado se não existir.
+- Regras: só células de valor em verde contam como pagas; abas sem ano são de 2023; abas "(2)", "(3)" são ignoradas; anotações soltas e "outros me devendo" viram anotação do mês; "valor gasto em dinheiro" vai para o grupo Dinheiro; cartões entram como lançamentos do grupo Cartões (sem criar cadastro de cartão).
+- Meses que já existem são pulados; `--replace` substitui. `--dry-run` só lê e gera o relatório.
+- O relatório de conferência (total importado × total da planilha, mês a mês) fica em `import-reports/`, fora do git.
+- Por padrão grava no Supabase local; para outro banco use `--connection` ou a variável `MONETRA_DB`.
+
 ## Ambiente local com Docker (recomendado para desenvolver)
 
 O [Supabase CLI](https://supabase.com/docs/guides/local-development) sobe banco, login e um servidor de e-mail de teste em containers. Não precisa de conta na nuvem.

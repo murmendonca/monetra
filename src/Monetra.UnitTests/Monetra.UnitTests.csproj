@@ -25,6 +25,7 @@
     <ProjectReference Include="..\Monetra.Domain\Monetra.Domain.csproj" />
     <ProjectReference Include="..\Monetra.Application\Monetra.Application.csproj" />
     <ProjectReference Include="..\Monetra.Infra\Monetra.Infra.csproj" />
+    <ProjectReference Include="..\Monetra.Importer\Monetra.Importer.csproj" />
   </ItemGroup>
 
 </Project>
