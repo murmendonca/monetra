@@ -10,10 +10,11 @@ interface Props {
   bill: Entry
   readOnly: boolean
   actions: MonthActions
+  onDelete: () => void
 }
 
 /** Fatura do cartão: total informado manualmente ou detalhado por compras. */
-export function BillDetail({ bill, readOnly, actions }: Props) {
+export function BillDetail({ bill, readOnly, actions, onDelete }: Props) {
   const detailed = bill.purchases.length > 0
 
   return (
@@ -54,7 +55,7 @@ export function BillDetail({ bill, readOnly, actions }: Props) {
                   onClick={() => actions.deletePurchase.mutate({ entryId: bill.id, purchaseId: p.id })}
                   disabled={actions.deletePurchase.isPending}
                   aria-label={`Remover ${p.description}`}
-                  className="min-h-10 min-w-10 shrink-0 rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-700"
+                  className="min-h-11 min-w-11 shrink-0 rounded-lg text-xl text-slate-400 hover:bg-red-50 hover:text-red-700"
                 >
                   ×
                 </button>
@@ -66,6 +67,12 @@ export function BillDetail({ bill, readOnly, actions }: Props) {
       </section>
 
       {!readOnly && <AddPurchaseForm bill={bill} actions={actions} />}
+
+      {!readOnly && (
+        <Button variant="ghost" loading={actions.deleteEntry.isPending} onClick={onDelete} className="w-full text-red-700 hover:bg-red-50">
+          Excluir fatura deste mês
+        </Button>
+      )}
     </div>
   )
 }

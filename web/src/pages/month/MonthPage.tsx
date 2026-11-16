@@ -41,7 +41,7 @@ function MonthContent({ year, month }: { year: number; month: number }) {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex items-center justify-between gap-2">
         <MonthNavigator year={year} month={month} />
         {view?.detail && canEdit && <CloseMonthButton detail={view.detail} actions={actions} />}
       </div>
@@ -60,10 +60,13 @@ function CloseMonthButton({ detail, actions }: { detail: MonthDetail; actions: R
   return (
     <Button
       variant="secondary"
+      className="px-3"
+      aria-label={closed ? 'Reabrir mês' : 'Fechar mês'}
       loading={actions.setClosed.isPending}
       onClick={() => actions.setClosed.mutate({ monthId: detail.id, closed: !closed })}
     >
-      {closed ? 'Reabrir mês' : 'Fechar mês'}
+      <span className="sm:hidden">{closed ? 'Reabrir' : 'Fechar'}</span>
+      <span className="hidden sm:inline">{closed ? 'Reabrir mês' : 'Fechar mês'}</span>
     </Button>
   )
 }
@@ -92,7 +95,8 @@ function OpenedMonth({
   }
 
   function handleDelete(entry: Entry) {
-    if (window.confirm(`Excluir "${entry.description}"?`)) actions.deleteEntry.mutate(entry.id)
+    if (window.confirm(`Excluir "${entry.description}"?`))
+      actions.deleteEntry.mutate(entry.id, { onSuccess: () => setEditor(null) })
   }
 
   const actionError = actions.setPaid.error ?? actions.deleteEntry.error ?? actions.setClosed.error
@@ -111,7 +115,6 @@ function OpenedMonth({
         busyEntryId={busyEntryId}
         onTogglePaid={(entry) => actions.setPaid.mutate({ entryId: entry.id, paid: entry.status !== 'Paid' })}
         onEdit={(entry) => setEditor(entry.cardId ? { mode: 'bill', entryId: entry.id } : { mode: 'edit', entry })}
-        onDelete={handleDelete}
         onAdd={(groupId) => {
           actions.createEntry.reset()
           setEditor({ mode: 'create', groupId })
@@ -133,7 +136,7 @@ function OpenedMonth({
       >
         {editor?.mode === 'bill' && (() => {
           const bill = detail.entries.find((e) => e.id === editor.entryId)
-          return bill ? <BillDetail bill={bill} readOnly={readOnly} actions={actions} /> : null
+          return bill ? <BillDetail bill={bill} readOnly={readOnly} actions={actions} onDelete={() => handleDelete(bill)} /> : null
         })()}
       </Dialog>
 
@@ -150,8 +153,10 @@ function OpenedMonth({
           entry={editor?.mode === 'edit' ? editor.entry : undefined}
           defaultGroupId={editor?.mode === 'create' ? editor.groupId : undefined}
           submitting={mutation.isPending}
-          error={mutation.error?.message}
+          error={mutation.error?.message ?? actions.deleteEntry.error?.message}
           onSubmit={handleSubmit}
+          deleting={actions.deleteEntry.isPending}
+          onDelete={editor?.mode === 'edit' ? () => handleDelete(editor.entry) : undefined}
         />
       </Dialog>
     </>

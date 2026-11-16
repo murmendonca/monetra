@@ -78,19 +78,14 @@ export function TemplatesPage() {
           {[...activeRecurrences, ...endedRecurrences].map((r) => (
             <li key={r.id} className={`flex items-center gap-3 py-3 ${r.active ? '' : 'opacity-60'}`}>
               <button className="min-w-0 flex-1 text-left disabled:cursor-default" disabled={!canEdit} onClick={() => openDialog({ kind: 'recurrence', item: r })}>
-                <span className="block truncate font-medium">{r.description}</span>
-                <span className="block truncate text-xs text-slate-500">
+                <span className="line-clamp-2 font-medium leading-snug">{r.description}</span>
+                <span className="line-clamp-2 text-xs text-slate-500">
                   {r.groupName}
                   {r.dueDay && ` · vence dia ${r.dueDay}`} · desde {monthLabel(r.startYear, r.startMonth)}
                   {r.endYear && r.endMonth && ` · até ${monthLabel(r.endYear, r.endMonth)}`}
                 </span>
               </button>
               <span className="shrink-0 font-semibold tabular-nums">{formatCurrency(r.amount)}</span>
-              {canEdit && r.active && (
-                <Button variant="ghost" onClick={() => openDialog({ kind: 'end-recurrence', item: r })}>
-                  Encerrar
-                </Button>
-              )}
             </li>
           ))}
         </ul>
@@ -113,8 +108,8 @@ export function TemplatesPage() {
               <li key={p.id} className={`py-3 ${p.finished || p.endedEarly ? 'opacity-60' : ''}`}>
                 <div className="flex items-center gap-3">
                   <button className="min-w-0 flex-1 text-left disabled:cursor-default" disabled={!canEdit} onClick={() => openDialog({ kind: 'plan', item: p })}>
-                    <span className="block truncate font-medium">{p.description}</span>
-                    <span className="block truncate text-xs text-slate-500">
+                    <span className="line-clamp-2 font-medium leading-snug">{p.description}</span>
+                    <span className="line-clamp-2 text-xs text-slate-500">
                       {p.cardName ? `cartão ${p.cardName}` : p.groupName} · {p.totalInstallments}× {formatCurrency(p.installmentAmount)} · até {monthLabel(p.lastYear, p.lastMonth)}
                       {p.endedEarly && ' · encerrado antes'}
                     </span>
@@ -123,11 +118,6 @@ export function TemplatesPage() {
                     <span className="block font-semibold tabular-nums">{p.paidInstallments}/{p.totalInstallments}</span>
                     <span className="block text-xs text-slate-500 tabular-nums">faltam {formatCurrency(p.remainingAmount)}</span>
                   </div>
-                  {canEdit && !p.finished && !p.endedEarly && (
-                    <Button variant="ghost" onClick={() => openDialog({ kind: 'end-plan', item: p })}>
-                      Encerrar
-                    </Button>
-                  )}
                 </div>
                 <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label={`${p.description}: ${percent}% pago`}>
                   <div className="h-full rounded-full bg-brand-600" style={{ width: `${percent}%` }} />
@@ -143,6 +133,7 @@ export function TemplatesPage() {
           <RecurrenceForm
             groups={groups}
             recurrence={dialog.item}
+            onEnd={dialog.item?.active ? () => openDialog({ kind: 'end-recurrence', item: dialog.item! }) : undefined}
             submitting={mutation.isPending}
             error={mutation.error?.message}
             onSubmit={(v) =>
@@ -156,6 +147,7 @@ export function TemplatesPage() {
           <InstallmentForm
             groups={groups}
             plan={dialog.item}
+            onEnd={dialog.item && !dialog.item.finished && !dialog.item.endedEarly ? () => openDialog({ kind: 'end-plan', item: dialog.item! }) : undefined}
             submitting={mutation.isPending}
             error={mutation.error?.message}
             onSubmit={(v) =>

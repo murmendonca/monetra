@@ -19,10 +19,11 @@ interface Props {
   recurrence?: Recurrence
   submitting: boolean
   error?: string
+  onEnd?: () => void
   onSubmit: (values: RecurrenceFormValues) => void
 }
 
-export function RecurrenceForm({ groups, recurrence, submitting, error, onSubmit }: Props) {
+export function RecurrenceForm({ groups, recurrence, submitting, error, onSubmit, onEnd }: Props) {
   const now = currentMonth()
   const activeGroups = groups.filter((g) => g.active || g.id === recurrence?.groupId)
   const [groupId, setGroupId] = useState(recurrence?.groupId ?? activeGroups.find((g) => g.kind === 'Expense')?.id ?? 0)
@@ -91,6 +92,11 @@ export function RecurrenceForm({ groups, recurrence, submitting, error, onSubmit
       <Button type="submit" loading={submitting} className="w-full">
         {recurrence ? 'Salvar alterações' : 'Criar fixo mensal'}
       </Button>
+      {onEnd && (
+        <Button type="button" variant="ghost" onClick={onEnd} className="w-full text-red-700 hover:bg-red-50">
+          Encerrar este fixo
+        </Button>
+      )}
     </form>
   )
 }

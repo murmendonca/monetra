@@ -42,3 +42,9 @@ export function formatDate(isoDate: string) {
   const [y, m, d] = isoDate.split('-')
   return `${d}/${m}/${y}`
 }
+
+/** "2026-11-05" → "05/11" (o ano é óbvio dentro do mês). */
+export function formatDayMonth(isoDate: string) {
+  const [, m, d] = isoDate.split('-')
+  return `${d}/${m}`
+}

@@ -12,9 +12,11 @@ interface EntryFormProps {
   submitting: boolean
   error?: string
   onSubmit: (input: EntryInput, paid: boolean) => void
+  onDelete?: () => void
+  deleting?: boolean
 }
 
-export function EntryForm({ groups, entry, defaultGroupId, submitting, error, onSubmit }: EntryFormProps) {
+export function EntryForm({ groups, entry, defaultGroupId, submitting, error, onSubmit, onDelete, deleting }: EntryFormProps) {
   const activeGroups = groups.filter((g) => g.active || g.id === entry?.groupId)
   const [groupId, setGroupId] = useState(entry?.groupId ?? defaultGroupId ?? activeGroups[0]?.id ?? 0)
   const [description, setDescription] = useState(entry?.description ?? '')
@@ -85,6 +87,11 @@ export function EntryForm({ groups, entry, defaultGroupId, submitting, error, on
       <Button type="submit" loading={submitting} className="w-full">
         {entry ? 'Salvar alterações' : 'Adicionar lançamento'}
       </Button>
+      {entry && onDelete && (
+        <Button type="button" variant="ghost" loading={deleting} onClick={onDelete} className="w-full text-red-700 hover:bg-red-50">
+          Excluir lançamento
+        </Button>
+      )}
     </form>
   )
 }

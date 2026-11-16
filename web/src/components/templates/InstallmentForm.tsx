@@ -26,10 +26,11 @@ interface Props {
   plan?: InstallmentPlan
   submitting: boolean
   error?: string
+  onEnd?: () => void
   onSubmit: (values: InstallmentFormValues) => void
 }
 
-export function InstallmentForm({ groups, plan, submitting, error, onSubmit }: Props) {
+export function InstallmentForm({ groups, plan, submitting, error, onSubmit, onEnd }: Props) {
   const now = currentMonth()
   const activeGroups = groups.filter((g) => g.active || g.id === plan?.groupId)
   const [groupId, setGroupId] = useState(plan?.groupId ?? activeGroups.find((g) => g.name === 'Demais Despesas')?.id ?? activeGroups[0]?.id ?? 0)
@@ -115,6 +116,11 @@ export function InstallmentForm({ groups, plan, submitting, error, onSubmit }: P
       <Button type="submit" loading={submitting} className="w-full">
         {plan ? 'Salvar alterações' : 'Criar parcelamento'}
       </Button>
+      {onEnd && (
+        <Button type="button" variant="ghost" onClick={onEnd} className="w-full text-red-700 hover:bg-red-50">
+          Encerrar parcelamento (quitação)
+        </Button>
+      )}
     </form>
   )
 }

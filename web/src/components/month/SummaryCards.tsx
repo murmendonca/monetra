@@ -4,9 +4,9 @@ import type { MonthSummary } from '@/models/month'
 function Stat({ label, value, detail, tone = 'default' }: { label: string; value: number; detail?: string; tone?: 'default' | 'positive' | 'negative' }) {
   const color = tone === 'positive' ? 'text-emerald-700' : tone === 'negative' ? 'text-red-700' : 'text-slate-900'
   return (
-    <div className="rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
+    <div className="min-w-0 rounded-xl bg-white p-3 shadow-sm ring-1 ring-slate-200 sm:p-4">
       <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</p>
-      <p className={`mt-1 text-lg font-bold tabular-nums sm:text-xl ${color}`}>{formatCurrency(value)}</p>
+      <p className={`mt-1 text-base font-bold tabular-nums min-[380px]:text-lg sm:text-xl ${color}`}>{formatCurrency(value)}</p>
       {detail && <p className="mt-0.5 text-xs text-slate-500">{detail}</p>}
     </div>
   )
@@ -22,7 +22,7 @@ export function SummaryCards({ summary }: { summary: MonthSummary }) {
         label="A pagar"
         value={summary.pendingExpense + summary.overdueExpense}
         tone={summary.overdueCount > 0 ? 'negative' : 'default'}
-        detail={summary.overdueCount > 0 ? `${summary.overdueCount} atrasado(s): ${formatCurrency(summary.overdueExpense)}` : 'nada atrasado'}
+        detail={summary.overdueCount > 0 ? `${formatCurrency(summary.overdueExpense)} atrasado` : 'nada atrasado'}
       />
     </div>
   )
