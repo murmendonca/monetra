@@ -1,0 +1,29 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { workspaceService } from '@/services/workspaceService'
+import { meQueryKey } from './useMe'
+
+export const workspacesQueryKey = ['workspaces'] as const
+
+export function useWorkspaceMembers(workspaceId: number | undefined) {
+  return useQuery({
+    queryKey: [...workspacesQueryKey, workspaceId, 'members'],
+    queryFn: () => workspaceService.members(workspaceId!),
+    enabled: workspaceId !== undefined,
+  })
+}
+
+export function useCreateWorkspace() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: workspaceService.create,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: meQueryKey }),
+  })
+}
+
+export function useRenameWorkspace() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, name }: { id: number; name: string }) => workspaceService.rename(id, name),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: meQueryKey }),
+  })
+}

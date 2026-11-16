@@ -426,3 +426,33 @@ FodyWeavers.xsd
 
 # Official VS Code C# Dev Kit Extension exclusion
 #*.lscache
+
+# ==========================================================
+# Monetra
+# ==========================================================
+
+# Dados pessoais reais: planilha original, dumps, exports e relatórios de importação
+*.xlsx
+*.xls
+*.csv
+*.dump
+*.backup
+data/
+import-reports/
+!samples/**
+
+# Configuração local com segredos
+.env
+.env.*
+!.env.example
+appsettings.*.local.json
+appsettings.Local.json
+
+# Front-end (Vite)
+web/dist/
+web/coverage/
+*.local
+
+# IDEs / SO
+.idea/
+.DS_Store

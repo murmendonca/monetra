@@ -1,1 +1,150 @@
-# monetra
+# Monetra
+
+Controle de despesas mensais: entradas, despesas, cartões, parcelamentos e valores a receber, com espaços compartilháveis entre pessoas (ex.: casal). Projeto open source, feito para estudo.
+
+- **API:** .NET 10 (Controllers, MediatR, EF Core, PostgreSQL)
+- **Web:** React + TypeScript + Vite + Tailwind
+- **Banco e login:** Supabase (PostgreSQL + Supabase Auth)
+
+Requisitos e decisões: [docs/requisitos.md](docs/requisitos.md).
+
+## Estrutura
+
+```
+src/Monetra.Api           controllers, autenticação e configuração
+src/Monetra.Application   commands, queries, handlers (MediatR), validators e responses
+src/Monetra.Domain        entidades, regras de negócio e contratos (interfaces dos repositórios)
+src/Monetra.Infra         DbContext, mapeamentos, migrations e repositórios
+src/Monetra.UnitTests     testes
+web/                    front-end
+```
+
+## Pré-requisitos
+
+- .NET SDK 10 e `dotnet-ef` (`dotnet tool install --global dotnet-ef`)
+- Node.js 20+
+- Um projeto Supabase (o plano Free basta)
+
+## Ambiente local com Docker (recomendado para desenvolver)
+
+O [Supabase CLI](https://supabase.com/docs/guides/local-development) sobe banco, login e um servidor de e-mail de teste em containers. Não precisa de conta na nuvem.
+
+Pré-requisito: Docker rodando.
+
+```bash
+npx supabase gen signing-key --algorithm ES256 > supabase/signing_keys.json   # só na primeira vez
+npx supabase start
+```
+
+- O `supabase/seed.sql` cria as roles `monetra_migrator`/`monetra_app` e o schema `monetra` (senhas fixas, **só para uso local**).
+- `supabase/signing_keys.json` é a chave que assina os logins locais; fica fora do git.
+
+Aplique as migrations e rode a API com o perfil `local` (já aponta para o banco e o login locais):
+
+```bash
+MONETRA_DB_MIGRATOR='Host=127.0.0.1;Port=54322;Database=postgres;Username=monetra_migrator;Password=monetra_migrator_local;SSL Mode=Disable' \
+  dotnet ef database update --project src/Monetra.Infra --startup-project src/Monetra.Infra
+dotnet run --project src/Monetra.Api --launch-profile local
+```
+
+No front, crie `web/.env.local` com:
+
+```
+VITE_SUPABASE_URL=http://127.0.0.1:54321
+VITE_SUPABASE_PUBLISHABLE_KEY=<Publishable key mostrada pelo "npx supabase status">
+```
+
+| Serviço | Endereço |
+|---|---|
+| Site | http://localhost:5173 |
+| API / docs | http://localhost:5100 / http://localhost:5100/scalar |
+| Supabase Studio (tabelas, usuários) | http://127.0.0.1:54323 |
+| Mailpit (e-mails de confirmação) | http://127.0.0.1:54324 |
+| Postgres | `127.0.0.1:54322` |
+
+`npx supabase stop` desliga tudo (os dados ficam). `npx supabase db reset` apaga o banco e roda o seed de novo; depois aplique as migrations outra vez.
+
+## Usando o Supabase na nuvem
+
+### 1. Banco (Supabase)
+
+No **SQL Editor** do seu projeto, crie as roles e o schema (troque as senhas):
+
+```sql
+create role monetra_migrator login password '<senha-forte-1>';
+create role monetra_app      login password '<senha-forte-2>';
+grant monetra_migrator to postgres;
+
+create schema monetra authorization monetra_migrator;
+grant usage on schema monetra to monetra_app;
+
+alter default privileges for role monetra_migrator in schema monetra
+  grant select, insert, update, delete on tables to monetra_app;
+alter default privileges for role monetra_migrator in schema monetra
+  grant usage, select on sequences to monetra_app;
+```
+
+- `monetra_migrator` é dono das tabelas e só é usado para aplicar migrations.
+- `monetra_app` é o usuário da API: lê e grava, mas não altera a estrutura.
+
+Connection strings (botão **Connect → Session pooler**), no formato do Npgsql:
+
+```
+Host=<host-do-pooler>;Port=5432;Database=postgres;Username=<role>.<project-ref>;Password=<senha>;SSL Mode=Require
+```
+
+Em **Authentication → URL Configuration**, cadastre `http://localhost:5173` como Site URL e `http://localhost:5173/**` em Redirect URLs.
+
+### 2. Migrations
+
+```bash
+export MONETRA_DB_MIGRATOR='Host=...;Username=monetra_migrator.<project-ref>;Password=...;SSL Mode=Require'
+dotnet ef database update --project src/Monetra.Infra --startup-project src/Monetra.Infra
+```
+
+Nova migration (não precisa de conexão):
+
+```bash
+dotnet ef migrations add <Nome> --project src/Monetra.Infra --startup-project src/Monetra.Infra --output-dir Migrations
+```
+
+### 3. API
+
+Os segredos de desenvolvimento ficam em *user secrets* (fora do repositório):
+
+```bash
+cd src/Monetra.Api
+dotnet user-secrets set "ConnectionStrings:Monetra" "Host=...;Username=monetra_app.<project-ref>;Password=...;SSL Mode=Require"
+dotnet user-secrets set "Supabase:Url" "https://<project-ref>.supabase.co"
+dotnet run
+```
+
+- API em `http://localhost:5100`, documentação interativa em `http://localhost:5100/scalar` (só em Development).
+- Health check: `GET /health`.
+- Em produção, as mesmas chaves vêm de variáveis de ambiente: `ConnectionStrings__Monetra`, `Supabase__Url`, `Cors__AllowedOrigins__0`.
+
+### 4. Web
+
+```bash
+cd web
+cp .env.example .env.local   # preencha VITE_SUPABASE_URL e VITE_SUPABASE_PUBLISHABLE_KEY
+npm install
+npm run dev
+```
+
+Abra `http://localhost:5173`. Em desenvolvimento, `/api` é encaminhado para a API local pelo proxy do Vite.
+
+## Testes
+
+```bash
+dotnet test src/Monetra.sln
+cd web && npm run lint && npm run build
+```
+
+## Dados pessoais
+
+Nunca versione planilhas, dumps ou exports com dados reais: o `.gitignore` bloqueia `*.xlsx`, `*.csv`, `*.dump`, `.env*` e `data/`. Exemplos e testes usam apenas dados fictícios.
+
+## Licença
+
+[MIT](LICENSE)

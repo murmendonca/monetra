@@ -1,0 +1,58 @@
+import type { Session } from '@supabase/supabase-js'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { queryClient } from '@/lib/queryClient'
+import { supabase } from '@/lib/supabase'
+
+import { AuthContext, type AuthContextValue } from './authContext'
+
+const authErrorMessages: Record<string, string> = {
+  'Invalid login credentials': 'E-mail ou senha incorretos.',
+  'Email not confirmed': 'Confirme seu e-mail antes de entrar. Verifique sua caixa de entrada.',
+  'User already registered': 'Já existe uma conta com este e-mail.',
+}
+
+function translate(message: string) {
+  return authErrorMessages[message] ?? message
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<Session | null>(null)
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session)
+      setLoading(false)
+    })
+
+    const { data } = supabase.auth.onAuthStateChange((_event, newSession) => setSession(newSession))
+    return () => data.subscription.unsubscribe()
+  }, [])
+
+  const value = useMemo<AuthContextValue>(
+    () => ({
+      session,
+      loading,
+      async signIn(email, password) {
+        const { error } = await supabase.auth.signInWithPassword({ email, password })
+        if (error) throw new Error(translate(error.message))
+      },
+      async signUp(email, password) {
+        const { data, error } = await supabase.auth.signUp({
+          email,
+          password,
+          options: { emailRedirectTo: `${window.location.origin}/` },
+        })
+        if (error) throw new Error(translate(error.message))
+        return { needsConfirmation: !data.session }
+      },
+      async signOut() {
+        await supabase.auth.signOut()
+        queryClient.clear()
+      },
+    }),
+    [session, loading],
+  )
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+}
