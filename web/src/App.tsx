@@ -5,12 +5,15 @@ import { LoginPage } from '@/pages/auth/LoginPage'
 import { SignUpPage } from '@/pages/auth/SignUpPage'
 import { CurrentMonthRedirect, MonthPage } from '@/pages/month/MonthPage'
 import { CardsPage } from '@/pages/cards/CardsPage'
+import { InvitePage } from '@/pages/invite/InvitePage'
 import { TemplatesPage } from '@/pages/templates/TemplatesPage'
 import { WorkspacesPage } from '@/pages/workspaces/WorkspacesPage'
 
 export default function App() {
   return (
     <Routes>
+      <Route path="/convite/:token" element={<InvitePage />} />
+
       <Route element={<RedirectIfAuthenticated />}>
         <Route path="/entrar" element={<LoginPage />} />
         <Route path="/cadastro" element={<SignUpPage />} />

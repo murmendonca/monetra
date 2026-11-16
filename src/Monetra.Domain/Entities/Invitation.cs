@@ -20,6 +20,7 @@ public class Invitation : Entity<int>
     public Guid? AcceptedBy { get; private set; }
     public DateTime? RevokedAt { get; private set; }
     public Guid InvitedBy { get; private set; }
+    public Workspace? Workspace { get; private set; }
 
     private Invitation()
     { }
@@ -52,6 +53,24 @@ public class Invitation : Entity<int>
 
         AcceptedAt = utcNow;
         AcceptedBy = userId;
+    }
+
+    /// <summary>Gera um novo link (novo token e nova validade), invalidando o anterior.</summary>
+    public void Renew(string tokenHash, WorkspaceRole role, DateTime utcNow)
+    {
+        if (AcceptedAt is not null)
+            throw new DomainException("Este convite já foi aceito.");
+
+        if (role == WorkspaceRole.Owner)
+            throw new DomainException("Convites só podem ser de editor ou leitor.");
+
+        if (string.IsNullOrWhiteSpace(tokenHash))
+            throw new DomainException("Token do convite inválido.");
+
+        TokenHash = tokenHash;
+        Role = role;
+        ExpiresAt = utcNow.Add(DefaultLifetime);
+        RevokedAt = null;
     }
 
     public void Revoke(DateTime utcNow)

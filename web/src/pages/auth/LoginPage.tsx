@@ -10,7 +10,8 @@ export function LoginPage() {
   const { signIn } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
-  const [email, setEmail] = useState('')
+  const state = location.state as { from?: string; email?: string } | null
+  const [email, setEmail] = useState(state?.email ?? '')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -21,7 +22,7 @@ export function LoginPage() {
     setSubmitting(true)
     try {
       await signIn(email, password)
-      const from = (location.state as { from?: string } | null)?.from ?? '/'
+      const from = state?.from ?? '/'
       navigate(from, { replace: true })
     } catch (err) {
       setError((err as Error).message)
@@ -42,7 +43,7 @@ export function LoginPage() {
       </form>
       <p className="mt-6 text-center text-sm text-slate-600">
         Ainda não tem conta?{' '}
-        <Link to="/cadastro" className="font-semibold text-brand-700 hover:underline">
+        <Link to="/cadastro" state={state} className="font-semibold text-brand-700 hover:underline">
           Criar conta
         </Link>
       </p>

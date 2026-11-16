@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { AuthLayout } from '@/components/layout/AuthLayout'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
@@ -10,7 +10,11 @@ const MIN_PASSWORD = 8
 
 export function SignUpPage() {
   const { signUp } = useAuth()
-  const [email, setEmail] = useState('')
+  const navigate = useNavigate()
+  const location = useLocation()
+  const state = location.state as { from?: string; email?: string } | null
+  const from = state?.from ?? '/'
+  const [email, setEmail] = useState(state?.email ?? '')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState(false)
@@ -25,8 +29,9 @@ export function SignUpPage() {
     }
     setSubmitting(true)
     try {
-      const { needsConfirmation } = await signUp(email, password)
-      setDone(needsConfirmation)
+      const { needsConfirmation } = await signUp(email, password, from)
+      if (needsConfirmation) setDone(true)
+      else navigate(from, { replace: true })
     } catch (err) {
       setError((err as Error).message)
     } finally {
@@ -69,7 +74,7 @@ export function SignUpPage() {
       </form>
       <p className="mt-6 text-center text-sm text-slate-600">
         Já tem conta?{' '}
-        <Link to="/entrar" className="font-semibold text-brand-700 hover:underline">
+        <Link to="/entrar" state={state} className="font-semibold text-brand-700 hover:underline">
           Entrar
         </Link>
       </p>

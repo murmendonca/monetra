@@ -1,4 +1,8 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Monetra.Domain.Contracts.Services;
+using Monetra.Infra.Email;
+using Monetra.Infra.Services;
 using Monetra.Domain.Contracts;
 using Monetra.Infra.Context;
 using Monetra.Infra.Interceptors;
@@ -8,7 +12,7 @@ namespace Monetra.Infra;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddInfra(this IServiceCollection services, string connectionString)
+    public static IServiceCollection AddInfra(this IServiceCollection services, string connectionString, IConfiguration configuration)
     {
         services.AddScoped<UpdateAuditSaveChangesInterceptor>();
         services.AddDbContext<AppDbContext>((sp, options) =>
@@ -24,6 +28,23 @@ public static class DependencyInjection
             .AsMatchingInterface()
             .WithScopedLifetime());
 
+        services.AddSingleton<IInvitationTokenService, InvitationTokenService>();
+        AddEmail(services, configuration);
+
         return services;
+    }
+
+    private static void AddEmail(IServiceCollection services, IConfiguration configuration)
+    {
+        var section = configuration.GetSection(EmailSettings.Section);
+        services.Configure<EmailSettings>(section);
+        var settings = section.Get<EmailSettings>() ?? new EmailSettings();
+
+        if (!string.IsNullOrWhiteSpace(settings.Resend.ApiKey))
+            services.AddHttpClient<IEmailSender, ResendEmailSender>();
+        else if (!string.IsNullOrWhiteSpace(settings.Smtp.Host))
+            services.AddScoped<IEmailSender, SmtpEmailSender>();
+        else
+            services.AddScoped<IEmailSender, LogEmailSender>();
     }
 }

@@ -1,22 +1,12 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { useMe } from '@/hooks/useMe'
+import { readActiveWorkspaceId, writeActiveWorkspaceId } from '@/lib/activeWorkspace'
 import { WorkspaceContext, type WorkspaceContextValue } from './workspaceContext'
-
-const STORAGE_KEY = 'monetra.activeWorkspaceId'
-
-function readStoredId(): number | null {
-  try {
-    const value = Number(localStorage.getItem(STORAGE_KEY))
-    return Number.isInteger(value) && value > 0 ? value : null
-  } catch {
-    return null
-  }
-}
 
 /** Carrega o usuário (/me) e mantém o espaço ativo escolhido no topo do site. */
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const { data: me, isLoading, error, refetch } = useMe()
-  const [activeId, setActiveIdState] = useState<number | null>(readStoredId)
+  const [activeId, setActiveIdState] = useState<number | null>(readActiveWorkspaceId)
 
   const value = useMemo<WorkspaceContextValue | null>(() => {
     if (!me || me.workspaces.length === 0) return null
@@ -27,11 +17,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       active,
       setActiveId(id) {
         setActiveIdState(id)
-        try {
-          localStorage.setItem(STORAGE_KEY, String(id))
-        } catch {
-          /* armazenamento indisponível: segue só em memória */
-        }
+        writeActiveWorkspaceId(id)
       },
     }
   }, [me, activeId])

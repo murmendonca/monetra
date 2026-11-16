@@ -4,7 +4,8 @@ import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { TextField } from '@/components/ui/TextField'
 import { useWorkspace } from '@/hooks/useWorkspace'
-import { useCreateWorkspace, useWorkspaceMembers } from '@/hooks/useWorkspaces'
+import { SharingCard } from '@/components/workspaces/SharingCard'
+import { useCreateWorkspace } from '@/hooks/useWorkspaces'
 import { workspaceRoleLabel } from '@/models/workspace'
 
 function CreateWorkspaceForm() {
@@ -38,30 +39,6 @@ function CreateWorkspaceForm() {
   )
 }
 
-function MembersList() {
-  const { active } = useWorkspace()
-  const { data: members, isLoading, error } = useWorkspaceMembers(active.id)
-
-  if (isLoading) return <p className="text-sm text-slate-500">Carregando membros…</p>
-  if (error) return <Alert>{error.message}</Alert>
-
-  return (
-    <ul className="divide-y divide-slate-100">
-      {members?.map((m) => (
-        <li key={m.userId} className="flex items-center justify-between gap-3 py-3">
-          <div className="min-w-0">
-            <p className="truncate font-medium">{m.displayName}</p>
-            <p className="truncate text-sm text-slate-500">{m.email}</p>
-          </div>
-          <span className="shrink-0 rounded-full bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-800">
-            {workspaceRoleLabel[m.role]}
-          </span>
-        </li>
-      ))}
-    </ul>
-  )
-}
-
 export function WorkspacesPage() {
   const { workspaces, active, setActiveId } = useWorkspace()
 
@@ -92,10 +69,7 @@ export function WorkspacesPage() {
         <CreateWorkspaceForm />
       </Card>
 
-      <Card title={`Membros de ${active.name}`}>
-        <MembersList />
-        <p className="mt-4 text-xs text-slate-500">O convite de novas pessoas por e-mail chega na próxima entrega.</p>
-      </Card>
+      <SharingCard />
     </div>
   )
 }

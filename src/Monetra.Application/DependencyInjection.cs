@@ -18,6 +18,7 @@ public static class DependencyInjection
 
         services.AddScoped<IWorkspaceAccessService, WorkspaceAccessService>();
         services.AddScoped<IMonthEntryGenerator, MonthEntryGenerator>();
+        services.AddScoped<IInvitationSender, InvitationSender>();
 
         return services;
     }

@@ -123,6 +123,18 @@ dotnet run
 - Health check: `GET /health`.
 - Em produção, as mesmas chaves vêm de variáveis de ambiente: `ConnectionStrings__Monetra`, `Supabase__Url`, `Cors__AllowedOrigins__0`.
 
+#### E-mail (convites)
+
+A API escolhe o envio pela configuração da seção `Email`:
+
+| Configuração | Envio |
+|---|---|
+| `Email__Resend__ApiKey` preenchida | API do [Resend](https://resend.com) (produção). O remetente `Email__From` precisa ser de um domínio verificado no Resend. |
+| `Email__Smtp__Host` preenchido | SMTP. O perfil `local` usa o Mailpit do Supabase local (`127.0.0.1:54325`); os e-mails aparecem em http://127.0.0.1:54324. |
+| nenhum | Só registra no log. O link do convite também volta na resposta da API, para copiar. |
+
+`App__BaseUrl` é a URL do site usada nos links dos e-mails (padrão `http://localhost:5173`).
+
 ### 4. Web
 
 ```bash

@@ -18,7 +18,7 @@ public class InvitationMap : IEntityTypeConfiguration<Invitation>
         builder.Property(i => i.ExpiresAt).IsRequired();
         builder.MapAuditColumns<Invitation, int>();
 
-        builder.HasOne<Workspace>().WithMany().HasForeignKey(i => i.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(i => i.Workspace).WithMany().HasForeignKey(i => i.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<Profile>().WithMany().HasForeignKey(i => i.InvitedBy).OnDelete(DeleteBehavior.Restrict);
 
         builder.HasIndex(i => i.TokenHash).IsUnique();

@@ -33,6 +33,8 @@ public class WorkspaceMember : Entity<int>
 
     public bool CanAtLeast(WorkspaceRole required) => Role >= required;
 
+    public bool IsOwner => Role == WorkspaceRole.Owner;
+
     public void ChangeRole(WorkspaceRole role)
     {
         if (Role == WorkspaceRole.Owner)

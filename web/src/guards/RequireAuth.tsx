@@ -13,9 +13,10 @@ export function RequireAuth() {
 
 export function RedirectIfAuthenticated() {
   const { session, loading } = useAuth()
+  const location = useLocation()
 
   if (loading) return null
-  if (session) return <Navigate to="/" replace />
+  if (session) return <Navigate to={(location.state as { from?: string } | null)?.from ?? '/'} replace />
 
   return <Outlet />
 }

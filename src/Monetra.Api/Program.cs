@@ -14,7 +14,8 @@ if (string.IsNullOrWhiteSpace(connectionString))
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddApplication();
-builder.Services.AddInfra(connectionString);
+builder.Services.AddInfra(connectionString, builder.Configuration);
+builder.Services.Configure<Monetra.Application.Common.AppSettings>(builder.Configuration.GetSection(Monetra.Application.Common.AppSettings.Section));
 builder.Services.AddSupabaseAuthentication(builder.Configuration);
 builder.Services.AddCorsConfiguration(builder.Configuration);
 builder.Services.AddApiControllers();

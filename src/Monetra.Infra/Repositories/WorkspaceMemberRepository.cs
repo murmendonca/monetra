@@ -12,6 +12,12 @@ public class WorkspaceMemberRepository(AppDbContext context)
     public Task<WorkspaceMember?> FindAsync(int workspaceId, Guid userId, CancellationToken ct = default) =>
         DbSet.FirstOrDefaultAsync(m => m.WorkspaceId == workspaceId && m.UserId == userId, ct);
 
+    public Task<bool> IsEmailMemberAsync(int workspaceId, string email, CancellationToken ct = default) =>
+        (from m in DbSet
+         join p in Context.Profiles on m.UserId equals p.Id
+         where m.WorkspaceId == workspaceId && p.Email == email
+         select m.Id).AnyAsync(ct);
+
     public Task<bool> UserHasAnyWorkspaceAsync(Guid userId, CancellationToken ct = default) =>
         DbSet.AnyAsync(m => m.UserId == userId, ct);
 

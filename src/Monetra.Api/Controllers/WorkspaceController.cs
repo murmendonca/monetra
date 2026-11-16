@@ -1,5 +1,6 @@
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
+using Monetra.Application.Commands.Members;
 using Monetra.Application.Commands.Workspaces;
 using Monetra.Application.Queries.Workspaces;
 
@@ -33,4 +34,18 @@ public class WorkspaceController(IMediator mediator) : BaseController
     [HttpGet("{workspaceId:int}/members")]
     public async Task<IActionResult> ListMembersAsync([FromRoute] int workspaceId, CancellationToken ct)
         => HandleResult(await mediator.Send(new ListWorkspaceMembersQuery { WorkspaceId = workspaceId }, ct));
+
+    /// <summary>Muda o papel de um membro entre editor e leitor (somente dono).</summary>
+    [HttpPut("{workspaceId:int}/members/{userId:guid}")]
+    public async Task<IActionResult> ChangeMemberRoleAsync([FromRoute] int workspaceId, [FromRoute] Guid userId, [FromBody] ChangeMemberRoleCommand command, CancellationToken ct)
+    {
+        command.WorkspaceId = workspaceId;
+        command.UserId = userId;
+        return HandleNoContent(await mediator.Send(command, ct));
+    }
+
+    /// <summary>Remove um membro (dono) ou sai do espaço (o próprio usuário).</summary>
+    [HttpDelete("{workspaceId:int}/members/{userId:guid}")]
+    public async Task<IActionResult> RemoveMemberAsync([FromRoute] int workspaceId, [FromRoute] Guid userId, CancellationToken ct)
+        => HandleNoContent(await mediator.Send(new RemoveMemberCommand { WorkspaceId = workspaceId, UserId = userId }, ct));
 }

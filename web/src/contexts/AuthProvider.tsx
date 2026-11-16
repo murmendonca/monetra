@@ -37,11 +37,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const { error } = await supabase.auth.signInWithPassword({ email, password })
         if (error) throw new Error(translate(error.message))
       },
-      async signUp(email, password) {
+      async signUp(email, password, redirectPath = '/') {
         const { data, error } = await supabase.auth.signUp({
           email,
           password,
-          options: { emailRedirectTo: `${window.location.origin}/` },
+          options: { emailRedirectTo: `${window.location.origin}${redirectPath}` },
         })
         if (error) throw new Error(translate(error.message))
         return { needsConfirmation: !data.session }
