@@ -1,0 +1,92 @@
+using Monetra.Domain.Enums;
+using Monetra.Domain.Models.Dashboard;
+
+namespace Monetra.Application.Responses;
+
+public record DashboardMonthResponse(int Year, int Month, bool HasData, decimal Income, decimal Expense, decimal Balance, decimal PaidExpense);
+
+public record DashboardGroupResponse(int GroupId, string Name, decimal Total, decimal Share, decimal MonthlyAverage);
+
+public record DashboardTopExpenseResponse(string Description, string GroupName, decimal Total, int Months);
+
+public record DashboardTotalsResponse(
+    decimal Income,
+    decimal Expense,
+    decimal Balance,
+    decimal AverageIncome,
+    decimal AverageExpense,
+    int MonthsWithData);
+
+/// <summary>Visão consolidada de um período: totais, evolução mês a mês, gasto por grupo e maiores gastos.</summary>
+public record DashboardResponse(
+    int FromYear,
+    int FromMonth,
+    int ToYear,
+    int ToMonth,
+    int? FirstYear,
+    int? FirstMonth,
+    int? LastYear,
+    int? LastMonth,
+    DashboardTotalsResponse Totals,
+    IReadOnlyList<DashboardMonthResponse> Months,
+    IReadOnlyList<DashboardGroupResponse> Groups,
+    IReadOnlyList<DashboardTopExpenseResponse> TopExpenses)
+{
+    public const int TopExpensesCount = 8;
+
+    public static DashboardResponse Build(DateOnly from, DateOnly to, (DateOnly First, DateOnly Last)? available, IReadOnlyList<EntryFact> facts)
+    {
+        var months = new List<DashboardMonthResponse>();
+        for (var reference = from; reference <= to; reference = reference.AddMonths(1))
+        {
+            var ofMonth = facts.Where(f => f.Reference == reference).ToList();
+            var income = ofMonth.Where(f => f.Kind == EntryKind.Income).Sum(f => f.Amount);
+            var expense = ofMonth.Where(f => f.Kind == EntryKind.Expense).Sum(f => f.Amount);
+            var paid = ofMonth.Where(f => f.Kind == EntryKind.Expense && f.Paid).Sum(f => f.Amount);
+            months.Add(new DashboardMonthResponse(reference.Year, reference.Month, ofMonth.Count > 0, income, expense, income - expense, paid));
+        }
+
+        var withData = months.Count(m => m.HasData);
+        var totalIncome = months.Sum(m => m.Income);
+        var totalExpense = months.Sum(m => m.Expense);
+        var expenses = facts.Where(f => f.Kind == EntryKind.Expense).ToList();
+
+        var groups = expenses
+            .GroupBy(f => new { f.GroupId, f.GroupName, f.GroupSortOrder })
+            .Select(g => new DashboardGroupResponse(
+                g.Key.GroupId,
+                g.Key.GroupName,
+                g.Sum(f => f.Amount),
+                totalExpense == 0 ? 0 : Math.Round(g.Sum(f => f.Amount) / totalExpense, 4),
+                withData == 0 ? 0 : Math.Round(g.Sum(f => f.Amount) / withData, 2)))
+            .Where(g => g.Total > 0)
+            .OrderByDescending(g => g.Total)
+            .ToList();
+
+        // Descrições iguais (sem diferenciar maiúsculas/espaços) somam juntas: "Escola" em todo mês vira um item só.
+        var topExpenses = expenses
+            .GroupBy(f => f.Description.Trim().ToUpperInvariant())
+            .Select(g => new DashboardTopExpenseResponse(
+                g.First().Description.Trim(),
+                g.GroupBy(f => f.GroupName).OrderByDescending(x => x.Sum(f => f.Amount)).First().Key,
+                g.Sum(f => f.Amount),
+                g.Select(f => f.Reference).Distinct().Count()))
+            .Where(t => t.Total > 0)
+            .OrderByDescending(t => t.Total)
+            .Take(TopExpensesCount)
+            .ToList();
+
+        var totals = new DashboardTotalsResponse(
+            totalIncome,
+            totalExpense,
+            totalIncome - totalExpense,
+            withData == 0 ? 0 : Math.Round(totalIncome / withData, 2),
+            withData == 0 ? 0 : Math.Round(totalExpense / withData, 2),
+            withData);
+
+        return new DashboardResponse(
+            from.Year, from.Month, to.Year, to.Month,
+            available?.First.Year, available?.First.Month, available?.Last.Year, available?.Last.Month,
+            totals, months, groups, topExpenses);
+    }
+}

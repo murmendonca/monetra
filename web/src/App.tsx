@@ -5,6 +5,7 @@ import { LoginPage } from '@/pages/auth/LoginPage'
 import { SignUpPage } from '@/pages/auth/SignUpPage'
 import { CurrentMonthRedirect, MonthPage } from '@/pages/month/MonthPage'
 import { CardsPage } from '@/pages/cards/CardsPage'
+import { DashboardPage } from '@/pages/dashboard/DashboardPage'
 import { InvitePage } from '@/pages/invite/InvitePage'
 import { TemplatesPage } from '@/pages/templates/TemplatesPage'
 import { WorkspacesPage } from '@/pages/workspaces/WorkspacesPage'
@@ -21,7 +22,8 @@ export default function App() {
 
       <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>
-          <Route index element={<CurrentMonthRedirect />} />
+          <Route index element={<DashboardPage />} />
+          <Route path="/mes" element={<CurrentMonthRedirect />} />
           <Route path="/mes/:year/:month" element={<MonthPage />} />
           <Route path="/fixos" element={<TemplatesPage />} />
           <Route path="/cartoes" element={<CardsPage />} />

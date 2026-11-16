@@ -29,6 +29,16 @@ public class MonthRepository(AppDbContext context) : BaseRepository<Month, int>(
     public Task<Month?> FindWithNotesAsync(int workspaceId, int monthId, CancellationToken ct = default) =>
         DbSet.Include(m => m.Notes).FirstOrDefaultAsync(m => m.WorkspaceId == workspaceId && m.Id == monthId, ct);
 
+    public async Task<(DateOnly First, DateOnly Last)?> GetRangeAsync(int workspaceId, CancellationToken ct = default)
+    {
+        var range = await DbSet.Where(m => m.WorkspaceId == workspaceId)
+            .GroupBy(_ => 1)
+            .Select(g => new { First = g.Min(m => m.Reference), Last = g.Max(m => m.Reference) })
+            .FirstOrDefaultAsync(ct);
+
+        return range is null ? null : (range.First, range.Last);
+    }
+
     public Task<bool> ExistsAsync(int workspaceId, DateOnly reference, CancellationToken ct = default) =>
         DbSet.AnyAsync(m => m.WorkspaceId == workspaceId && m.Reference == reference, ct);
 }

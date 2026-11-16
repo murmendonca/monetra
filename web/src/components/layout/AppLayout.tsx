@@ -5,7 +5,8 @@ import { useWorkspace } from '@/hooks/useWorkspace'
 
 // No celular o menu cabe inteiro na largura (sem rolar de lado): por isso o rótulo curto.
 const navItems = [
-  { to: '/', label: 'Mês', short: 'Mês', match: '/mes' },
+  { to: '/', label: 'Início', short: 'Início', match: '/', exact: true },
+  { to: '/mes', label: 'Mês', short: 'Mês', match: '/mes' },
   { to: '/fixos', label: 'Fixos e parcelas', short: 'Fixos', match: '/fixos' },
   { to: '/cartoes', label: 'Cartões', short: 'Cartões', match: '/cartoes' },
   { to: '/espacos', label: 'Espaços', short: 'Espaços', match: '/espacos' },
@@ -47,7 +48,7 @@ function Header() {
 
       <nav className="mx-auto flex max-w-5xl px-2 sm:gap-1 sm:px-4" aria-label="Principal">
         {navItems.map((item) => {
-          const isActive = pathname.startsWith(item.match)
+          const isActive = item.exact ? pathname === item.match : pathname.startsWith(item.match)
           return (
             <Link
               key={item.to}

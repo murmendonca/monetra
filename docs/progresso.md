@@ -14,7 +14,7 @@
 | Deploy na VPS | ⏳ Não iniciado (depende do domínio — Q8) |
 | Itens fora do MVP / extras | ⏳ Backlog abaixo |
 
-Testes: **72 testes unitários** passando (domínio, aplicação e importador).
+Testes: **86 testes unitários** passando (domínio, aplicação e importador).
 
 ---
 
@@ -25,7 +25,7 @@ Testes: **72 testes unitários** passando (domínio, aplicação e importador).
 - Arquitetura em camadas: Controllers → Requests/Commands/Queries (MediatR 12.5) → Domain → Infra (EF Core, Mappings, Repositories, UnitOfWork).
 - Validação com FluentValidation (pipeline behavior); erros via `Result`/`ErrorType` → 400/403/404, e `ExceptionHandler` (validação, domínio, duplicidade → 409, 401).
 - Banco no schema `monetra`, roles separadas (`monetra_migrator` para migrations, `monetra_app` para a API).
-- Migrations: `InitialWorkspaces`, `MonthsAndEntries`, `RecurrencesAndInstallments`, `Cards`.
+- Migrations: `InitialWorkspaces`, `MonthsAndEntries`, `RecurrencesAndInstallments`, `Cards`, `MonthNotes`.
 - Serilog, `/health`, OpenAPI + Scalar em desenvolvimento.
 - `.gitignore` protege planilha, dumps, relatórios de importação, `.env*` e chaves de assinatura (repo público — RNF10).
 
@@ -43,16 +43,17 @@ Testes: **72 testes unitários** passando (domínio, aplicação e importador).
 | — | Fixos (recorrências) | ✅ Com início/fim e aplicação nos meses abertos |
 | RF07 | Contas a receber ("outros me devendo") | ❌ Não iniciado — hoje fica na anotação do mês |
 | RF08 | Gastos em dinheiro | ✅ Grupo "Dinheiro" |
-| RF09 | Anotações do mês | ✅ |
-| RF10 | Resumo do mês | 🟡 Entradas, gastos, saldo, a pagar/atrasado e subtotais por grupo. Falta "total a receber" (depende do RF07) e lista dedicada de próximos vencimentos |
-| RF11 | Histórico e relatórios (gráficos) | ❌ Não iniciado |
+| RF09 | Anotações do mês | ✅ Várias por mês, com título opcional |
+| RF10 | Resumo do mês | 🟡 Entradas, gastos, saldo, a pagar/atrasado, subtotais por grupo e próximos vencimentos (tela inicial). Falta "total a receber" (depende do RF07) |
+| RF11 | Histórico e relatórios (gráficos) | ✅ Tela inicial com período (6 meses, 12 meses, ano, tudo): entradas × gastos, saldo mês a mês, gasto por grupo, maiores gastos e parcelas a pagar (total, até quando e quanto cai em cada mês) |
 | RF12 | Importação da planilha | ✅ Ver seção abaixo |
 | RF13 | Unificação de nomes pós-importação | ❌ Não iniciado |
 
 ### Telas (web)
 - Login, cadastro, convite (`/convite/:token`).
-- Mês (`/mes/:ano/:mes`): navegação entre meses, resumo, lançamentos por grupo, marcar pago, fatura detalhada, anotações.
-- Fixos e parcelas (`/fixos`), Cartões (`/cartoes`), Espaços e compartilhamento (`/espacos`).
+- Início (`/`): mês atual com próximos vencimentos e análise do período com gráficos.
+- Mês (`/mes/:ano/:mes`): navegação entre meses, resumo com barras de pago/recebido, filtro Todos/A pagar/Pagos, grupos recolhíveis, marcar pago, fatura detalhada, várias anotações.
+- Fixos e parcelas (`/fixos`), Cartões (`/cartoes`), Espaços e compartilhamento (`/espacos`), com renomear e excluir espaço (só o dono; exclusão confirmada digitando o nome).
 - Revisão completa no celular (375px): textos sem corte, ações dentro dos formulários, diálogos com rolagem.
 
 ### Importador (`src/Monetra.Importer`)
@@ -91,8 +92,7 @@ Testes: **72 testes unitários** passando (domínio, aplicação e importador).
 
 ### Funcionalidades
 - [ ] RF07 — Contas a receber (pessoa, valor, parcela, recebido) e visão por pessoa.
-- [ ] RF10 — "Total a receber" e lista de próximos vencimentos.
-- [ ] RF11 — Histórico: evolução mensal, gasto por grupo, saldo devedor de parcelamentos.
+- [ ] RF10 — "Total a receber" (a lista de próximos vencimentos já está na tela inicial).
 - [ ] RF13 — Unificar descrições equivalentes após a importação.
 - [ ] Importar a aba de parcelamento a receber (hoje ignorada; depende do RF07).
 - [ ] Esqueci minha senha.
