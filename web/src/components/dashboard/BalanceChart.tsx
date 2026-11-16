@@ -3,32 +3,34 @@ import { useElementSize } from '@/hooks/useElementSize'
 import { formatAxisAmount, monthLabel, shortMonthLabel } from '@/lib/format'
 import type { DashboardMonth } from '@/models/dashboard'
 import { ChartTooltip } from './ChartTooltip'
+import { CHART_AXIS_TICK, CHART_AXIS_WIDTH, CHART_MARGIN } from './chartStyle'
+import { Panel } from './Panel'
 
 const POSITIVE = 'var(--color-viz-income)'
 const NEGATIVE = 'var(--color-viz-negative)'
 
 /** Saldo de cada mês: acima da linha sobrou dinheiro, abaixo faltou. */
 export function BalanceChart({ months }: { months: DashboardMonth[] }) {
-  const data = months.map((m) => ({ ...m, label: shortMonthLabel(m.year, m.month) }))
   const [chartRef, chart] = useElementSize<HTMLDivElement>()
+  const data = months.map((m) => ({ ...m, label: shortMonthLabel(m.year, m.month) }))
   const negative = months.filter((m) => m.hasData && m.balance < 0).length
 
   return (
-    <section className="rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200 sm:p-5">
-      <header className="mb-3">
-        <h2 className="font-semibold text-slate-900">
-          Saldo de cada mês <span className="font-normal text-slate-500">(R$)</span>
-        </h2>
-        <p className="text-sm text-slate-500">
-          {negative === 0 ? 'Nenhum mês no vermelho no período.' : negative === 1 ? '1 mês fechou no vermelho.' : `${negative} meses fecharam no vermelho.`}
-        </p>
-      </header>
-      <div ref={chartRef} className="h-48 sm:h-56 w-full min-w-0 overflow-hidden" role="img" aria-label="Gráfico do saldo de cada mês, positivo ou negativo">
+    <Panel
+      title="Saldo de cada mês"
+      description={
+        <>
+          {negative === 0 ? 'Nenhum mês no vermelho' : negative === 1 ? '1 mês no vermelho' : `${negative} meses no vermelho`}
+          <span className="text-slate-400"> · em R$</span>
+        </>
+      }
+    >
+      <div ref={chartRef} className="min-h-60 w-full min-w-0 flex-1 overflow-hidden" role="img" aria-label="Gráfico do saldo de cada mês, positivo ou negativo">
         {chart.width > 0 && (
-          <BarChart width={chart.width} height={chart.height} data={data} barCategoryGap="25%" margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
+          <BarChart width={chart.width} height={chart.height} data={data} barCategoryGap="25%" margin={CHART_MARGIN}>
             <CartesianGrid vertical={false} stroke="var(--color-viz-grid)" />
-            <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: '#64748b' }} interval="preserveStartEnd" minTickGap={8} />
-            <YAxis tickFormatter={formatAxisAmount} tickLine={false} axisLine={false} width={48} tick={{ fontSize: 12, fill: '#64748b' }} />
+            <XAxis dataKey="label" tickLine={false} axisLine={false} tick={CHART_AXIS_TICK} interval="preserveStartEnd" minTickGap={8} />
+            <YAxis tickFormatter={formatAxisAmount} tickLine={false} axisLine={false} width={CHART_AXIS_WIDTH} tick={CHART_AXIS_TICK} />
             <ReferenceLine y={0} stroke="#94a3b8" />
             <Tooltip
               cursor={{ fill: '#f1f5f9' }}
@@ -49,6 +51,6 @@ export function BalanceChart({ months }: { months: DashboardMonth[] }) {
           </BarChart>
         )}
       </div>
-    </section>
+    </Panel>
   )
 }

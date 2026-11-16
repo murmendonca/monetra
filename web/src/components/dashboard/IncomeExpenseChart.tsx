@@ -4,6 +4,8 @@ import { useElementSize } from '@/hooks/useElementSize'
 import { formatAxisAmount, formatCurrency, monthLabel, shortMonthLabel } from '@/lib/format'
 import type { DashboardMonth } from '@/models/dashboard'
 import { ChartTooltip } from './ChartTooltip'
+import { CHART_AXIS_TICK, CHART_AXIS_WIDTH, CHART_MARGIN } from './chartStyle'
+import { Panel } from './Panel'
 
 const INCOME = 'var(--color-viz-income)'
 const EXPENSE = 'var(--color-viz-expense)'
@@ -15,26 +17,27 @@ export function IncomeExpenseChart({ months }: { months: DashboardMonth[] }) {
   const data = months.map((m) => ({ ...m, label: shortMonthLabel(m.year, m.month) }))
 
   return (
-    <section className="rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200 sm:p-5">
-      <header className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h2 className="font-semibold text-slate-900">
-          Entradas e gastos por mês <span className="font-normal text-slate-500">(R$)</span>
-        </h2>
-        <div className="flex items-center gap-4 text-sm text-slate-600">
+    <Panel
+      title="Entradas e gastos por mês"
+      description={
+        <span className="flex items-center gap-4">
           <span className="flex items-center gap-1.5">
             <span className="size-2.5 rounded-sm" style={{ backgroundColor: INCOME }} /> Entradas
           </span>
           <span className="flex items-center gap-1.5">
             <span className="size-2.5 rounded-sm" style={{ backgroundColor: EXPENSE }} /> Gastos
           </span>
-          <button onClick={() => setAsTable((v) => !v)} className="min-h-9 rounded-lg px-2 font-medium text-brand-700 hover:bg-brand-50">
-            {asTable ? 'Ver gráfico' : 'Ver tabela'}
-          </button>
-        </div>
-      </header>
-
+          <span className="text-slate-400">em R$</span>
+        </span>
+      }
+      actions={
+        <button onClick={() => setAsTable((v) => !v)} className="min-h-11 rounded-lg px-2 text-sm font-medium text-brand-700 hover:bg-brand-50">
+          {asTable ? 'Ver gráfico' : 'Ver tabela'}
+        </button>
+      }
+    >
       {asTable ? (
-        <div className="max-h-80 overflow-auto">
+        <div className="max-h-72 flex-1 overflow-auto">
           <table className="w-full text-sm tabular-nums">
             <thead className="sticky top-0 bg-white text-left text-xs text-slate-500">
               <tr>
@@ -59,15 +62,15 @@ export function IncomeExpenseChart({ months }: { months: DashboardMonth[] }) {
       ) : (
         <div
           ref={chartRef}
-          className="h-60 sm:h-72 w-full min-w-0 overflow-hidden"
+          className="min-h-60 w-full min-w-0 flex-1 overflow-hidden"
           role="img"
           aria-label="Gráfico de colunas com entradas e gastos de cada mês do período"
         >
           {chart.width > 0 && (
-            <BarChart width={chart.width} height={chart.height} data={data} barGap={2} barCategoryGap="20%" margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
+            <BarChart width={chart.width} height={chart.height} data={data} barGap={2} barCategoryGap="20%" margin={CHART_MARGIN}>
               <CartesianGrid vertical={false} stroke="var(--color-viz-grid)" />
-              <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: '#64748b' }} interval="preserveStartEnd" minTickGap={8} />
-              <YAxis tickFormatter={formatAxisAmount} tickLine={false} axisLine={false} width={48} tick={{ fontSize: 12, fill: '#64748b' }} />
+              <XAxis dataKey="label" tickLine={false} axisLine={false} tick={CHART_AXIS_TICK} interval="preserveStartEnd" minTickGap={8} />
+              <YAxis tickFormatter={formatAxisAmount} tickLine={false} axisLine={false} width={CHART_AXIS_WIDTH} tick={CHART_AXIS_TICK} />
               <Tooltip
                 cursor={{ fill: '#f1f5f9' }}
                 content={({ active, payload }) => {
@@ -91,6 +94,6 @@ export function IncomeExpenseChart({ months }: { months: DashboardMonth[] }) {
           )}
         </div>
       )}
-    </section>
+    </Panel>
   )
 }
