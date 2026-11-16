@@ -1,16 +1,17 @@
-import { NavLink, Outlet } from 'react-router-dom'
+import { Link, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
 import { WorkspaceProvider } from '@/contexts/WorkspaceProvider'
 import { useWorkspace } from '@/hooks/useWorkspace'
 
 const navItems = [
-  { to: '/', label: 'Resumo', end: true },
-  { to: '/espacos', label: 'Espaços', end: false },
+  { to: '/', label: 'Mês', match: '/mes' },
+  { to: '/espacos', label: 'Espaços', match: '/espacos' },
 ]
 
 function Header() {
   const { signOut } = useAuth()
   const { me, workspaces, active, setActiveId } = useWorkspace()
+  const { pathname } = useLocation()
 
   return (
     <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/95 backdrop-blur">
@@ -42,20 +43,21 @@ function Header() {
       </div>
 
       <nav className="mx-auto flex max-w-5xl gap-1 px-4" aria-label="Principal">
-        {navItems.map((item) => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            end={item.end}
-            className={({ isActive }) =>
-              `border-b-2 px-3 py-2 text-sm font-medium ${
+        {navItems.map((item) => {
+          const isActive = pathname.startsWith(item.match)
+          return (
+            <Link
+              key={item.to}
+              to={item.to}
+              aria-current={isActive ? 'page' : undefined}
+              className={`border-b-2 px-3 py-2 text-sm font-medium ${
                 isActive ? 'border-brand-700 text-brand-800' : 'border-transparent text-slate-600 hover:text-slate-900'
-              }`
-            }
-          >
-            {item.label}
-          </NavLink>
-        ))}
+              }`}
+            >
+              {item.label}
+            </Link>
+          )
+        })}
       </nav>
     </header>
   )

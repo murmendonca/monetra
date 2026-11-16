@@ -23,5 +23,6 @@ public class WorkspaceMap : IEntityTypeConfiguration<Workspace>
             .OnDelete(DeleteBehavior.Cascade);
 
         builder.Navigation(w => w.Members).UsePropertyAccessMode(PropertyAccessMode.Field);
+        builder.Navigation(w => w.Groups).UsePropertyAccessMode(PropertyAccessMode.Field);
     }
 }

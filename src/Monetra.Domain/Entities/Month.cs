@@ -1,0 +1,94 @@
+using Monetra.Domain.Exceptions;
+
+namespace Monetra.Domain.Entities;
+
+/// <summary>
+/// Competência mensal de um espaço (equivale a uma aba da planilha).
+/// </summary>
+public class Month : Entity<int>
+{
+    public const int NotesMaxLength = 4000;
+
+    private readonly List<Entry> _entries = [];
+
+    public int WorkspaceId { get; private set; }
+
+    /// <summary>Sempre o dia 1 do mês.</summary>
+    public DateOnly Reference { get; private set; }
+
+    public string? Notes { get; private set; }
+    public DateTime? ClosedAt { get; private set; }
+    public IReadOnlyCollection<Entry> Entries => _entries;
+
+    public bool IsClosed => ClosedAt is not null;
+
+    private Month()
+    { }
+
+    public Month(int workspaceId, int year, int month)
+    {
+        if (year is < 2000 or > 2100 || month is < 1 or > 12)
+            throw new DomainException("Mês inválido.");
+
+        WorkspaceId = workspaceId;
+        Reference = new DateOnly(year, month, 1);
+    }
+
+    public DateOnly PreviousReference => Reference.AddMonths(-1);
+
+    public void UpdateNotes(string? notes)
+    {
+        EnsureOpen();
+
+        var trimmed = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
+        if (trimmed?.Length > NotesMaxLength)
+            throw new DomainException($"As anotações devem ter no máximo {NotesMaxLength} caracteres.");
+
+        Notes = trimmed;
+    }
+
+    public void Close(DateTime utcNow)
+    {
+        EnsureOpen();
+        ClosedAt = utcNow;
+    }
+
+    public void Reopen() => ClosedAt = null;
+
+    public Entry AddEntry(Group group, string description, decimal amount, int? dueDay, string? notes, Guid userId)
+    {
+        EnsureOpen();
+
+        if (group.WorkspaceId != WorkspaceId)
+            throw new DomainException("Grupo inválido para este espaço.");
+
+        var entry = new Entry(this, group, description, amount, dueDay, notes, userId);
+        _entries.Add(entry);
+        return entry;
+    }
+
+    /// <summary>Copia os lançamentos de outro mês como pendentes (substitui o "duplicar aba" da planilha).</summary>
+    public void CopyEntriesFrom(Month source, Guid userId)
+    {
+        EnsureOpen();
+
+        if (source.WorkspaceId != WorkspaceId)
+            throw new DomainException("O mês de origem é de outro espaço.");
+
+        foreach (var entry in source.Entries)
+            _entries.Add(entry.CopyTo(this, userId));
+    }
+
+    public void EnsureOpen()
+    {
+        if (IsClosed)
+            throw new DomainException("Este mês está fechado. Reabra o mês para alterar.");
+    }
+
+    /// <summary>Data de vencimento real do dia informado neste mês (dia 31 em fevereiro vira o último dia).</summary>
+    public DateOnly DueDateFor(int dueDay)
+    {
+        var lastDay = DateTime.DaysInMonth(Reference.Year, Reference.Month);
+        return new DateOnly(Reference.Year, Reference.Month, Math.Min(dueDay, lastDay));
+    }
+}

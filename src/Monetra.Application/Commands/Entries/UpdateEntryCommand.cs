@@ -1,0 +1,20 @@
+using System.Text.Json.Serialization;
+using Monetra.Application.Common;
+using Monetra.Application.Responses;
+
+namespace Monetra.Application.Commands.Entries;
+
+public class UpdateEntryCommand : BaseCommand<EntryResponse>
+{
+    [JsonIgnore]
+    public int WorkspaceId { get; set; }
+
+    [JsonIgnore]
+    public int EntryId { get; set; }
+
+    public int GroupId { get; set; }
+    public string Description { get; set; } = string.Empty;
+    public decimal Amount { get; set; }
+    public int? DueDay { get; set; }
+    public string? Notes { get; set; }
+}

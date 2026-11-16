@@ -1,0 +1,65 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { EntryInput } from '@/models/month'
+import { monthService } from '@/services/monthService'
+
+export const monthQueryKey = (workspaceId: number, year: number, month: number) =>
+  ['workspaces', workspaceId, 'months', year, month] as const
+
+export function useGroups(workspaceId: number) {
+  return useQuery({
+    queryKey: ['workspaces', workspaceId, 'groups'],
+    queryFn: () => monthService.groups(workspaceId),
+    staleTime: 5 * 60_000,
+  })
+}
+
+export function useMonth(workspaceId: number, year: number, month: number) {
+  return useQuery({
+    queryKey: monthQueryKey(workspaceId, year, month),
+    queryFn: () => monthService.get(workspaceId, year, month),
+  })
+}
+
+/** Todas as ações do mês; cada uma recarrega o mês (lançamentos + resumo) ao terminar. */
+export function useMonthActions(workspaceId: number, year: number, month: number) {
+  const queryClient = useQueryClient()
+  const key = monthQueryKey(workspaceId, year, month)
+  const refresh = () => queryClient.invalidateQueries({ queryKey: key })
+
+  return {
+    open: useMutation({
+      mutationFn: (copyFromPrevious: boolean) => monthService.open(workspaceId, year, month, copyFromPrevious),
+      onSuccess: refresh,
+    }),
+    updateNotes: useMutation({
+      mutationFn: ({ monthId, notes }: { monthId: number; notes: string | null }) =>
+        monthService.updateNotes(workspaceId, monthId, notes),
+      onSuccess: refresh,
+    }),
+    setClosed: useMutation({
+      mutationFn: ({ monthId, closed }: { monthId: number; closed: boolean }) =>
+        closed ? monthService.close(workspaceId, monthId) : monthService.reopen(workspaceId, monthId),
+      onSuccess: refresh,
+    }),
+    createEntry: useMutation({
+      mutationFn: ({ monthId, input }: { monthId: number; input: EntryInput & { paid: boolean } }) =>
+        monthService.createEntry(workspaceId, monthId, input),
+      onSuccess: refresh,
+    }),
+    updateEntry: useMutation({
+      mutationFn: ({ entryId, input }: { entryId: number; input: EntryInput }) =>
+        monthService.updateEntry(workspaceId, entryId, input),
+      onSuccess: refresh,
+    }),
+    setPaid: useMutation({
+      mutationFn: ({ entryId, paid }: { entryId: number; paid: boolean }) => monthService.setPaid(workspaceId, entryId, paid),
+      onSuccess: refresh,
+    }),
+    deleteEntry: useMutation({
+      mutationFn: (entryId: number) => monthService.deleteEntry(workspaceId, entryId),
+      onSuccess: refresh,
+    }),
+  }
+}
+
+export type MonthActions = ReturnType<typeof useMonthActions>

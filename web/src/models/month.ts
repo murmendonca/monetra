@@ -1,0 +1,69 @@
+export type EntryKind = 'Income' | 'Expense'
+export type EntryStatus = 'Pending' | 'Paid' | 'Overdue'
+
+export interface Group {
+  id: number
+  name: string
+  kind: EntryKind
+  sortOrder: number
+  active: boolean
+}
+
+export interface Entry {
+  id: number
+  groupId: number
+  kind: EntryKind
+  description: string
+  amount: number
+  dueDay: number | null
+  dueDate: string | null
+  status: EntryStatus
+  paidOn: string | null
+  notes: string | null
+}
+
+export interface GroupTotal {
+  groupId: number
+  name: string
+  kind: EntryKind
+  total: number
+  paid: number
+}
+
+export interface MonthSummary {
+  totalIncome: number
+  receivedIncome: number
+  totalExpense: number
+  paidExpense: number
+  pendingExpense: number
+  overdueExpense: number
+  overdueCount: number
+  balance: number
+  groups: GroupTotal[]
+}
+
+export interface MonthDetail {
+  id: number
+  year: number
+  month: number
+  notes: string | null
+  closedAt: string | null
+  entries: Entry[]
+  summary: MonthSummary
+}
+
+export interface MonthView {
+  year: number
+  month: number
+  opened: boolean
+  previousOpened: boolean
+  detail: MonthDetail | null
+}
+
+export interface EntryInput {
+  groupId: number
+  description: string
+  amount: number
+  dueDay: number | null
+  notes: string | null
+}

@@ -3,7 +3,7 @@ import { AppLayout } from '@/components/layout/AppLayout'
 import { RedirectIfAuthenticated, RequireAuth } from '@/guards/RequireAuth'
 import { LoginPage } from '@/pages/auth/LoginPage'
 import { SignUpPage } from '@/pages/auth/SignUpPage'
-import { HomePage } from '@/pages/HomePage'
+import { CurrentMonthRedirect, MonthPage } from '@/pages/month/MonthPage'
 import { WorkspacesPage } from '@/pages/workspaces/WorkspacesPage'
 
 export default function App() {
@@ -16,7 +16,8 @@ export default function App() {
 
       <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>
-          <Route index element={<HomePage />} />
+          <Route index element={<CurrentMonthRedirect />} />
+          <Route path="/mes/:year/:month" element={<MonthPage />} />
           <Route path="/espacos" element={<WorkspacesPage />} />
         </Route>
       </Route>

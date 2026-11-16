@@ -23,6 +23,161 @@ namespace Monetra.Infra.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Monetra.Domain.Entities.Entry", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("description");
+
+                    b.Property<int?>("DueDay")
+                        .HasColumnType("integer")
+                        .HasColumnName("due_day");
+
+                    b.Property<int>("GroupId")
+                        .HasColumnType("integer")
+                        .HasColumnName("group_id");
+
+                    b.Property<int>("MonthId")
+                        .HasColumnType("integer")
+                        .HasColumnName("month_id");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("notes");
+
+                    b.Property<DateOnly?>("PaidOn")
+                        .HasColumnType("date")
+                        .HasColumnName("paid_on");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<Guid>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<int>("WorkspaceId")
+                        .HasColumnType("integer")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_entry");
+
+                    b.HasIndex("CreatedBy")
+                        .HasDatabaseName("ix_entry_created_by");
+
+                    b.HasIndex("GroupId")
+                        .HasDatabaseName("ix_entry_group_id");
+
+                    b.HasIndex("MonthId")
+                        .HasDatabaseName("ix_entry_month_id");
+
+                    b.HasIndex("UpdatedBy")
+                        .HasDatabaseName("ix_entry_updated_by");
+
+                    b.HasIndex("WorkspaceId", "GroupId")
+                        .HasDatabaseName("ix_entry_workspace_id_group_id");
+
+                    b.ToTable("entry", "monetra", t =>
+                        {
+                            t.HasCheckConstraint("ck_entry_amount", "amount >= 0");
+
+                            t.HasCheckConstraint("ck_entry_due_day", "due_day is null or due_day between 1 and 31");
+                        });
+                });
+
+            modelBuilder.Entity("Monetra.Domain.Entities.Group", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Active")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("active");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("NameNormalized")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasColumnName("name_normalized")
+                        .HasComputedColumnSql("lower(name)", true);
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<int>("WorkspaceId")
+                        .HasColumnType("integer")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_entry_group");
+
+                    b.HasIndex("WorkspaceId", "NameNormalized")
+                        .IsUnique()
+                        .HasDatabaseName("ix_entry_group_workspace_id_name_normalized");
+
+                    b.ToTable("entry_group", "monetra", t =>
+                        {
+                            t.HasCheckConstraint("ck_entry_group_kind", "kind in (1, 2)");
+                        });
+                });
+
             modelBuilder.Entity("Monetra.Domain.Entities.Invitation", b =>
                 {
                     b.Property<int>("Id")
@@ -100,6 +255,57 @@ namespace Monetra.Infra.Migrations
                     b.ToTable("invitation", "monetra", t =>
                         {
                             t.HasCheckConstraint("ck_invitation_role", "role in (1, 2)");
+                        });
+                });
+
+            modelBuilder.Entity("Monetra.Domain.Entities.Month", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("closed_at");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("notes");
+
+                    b.Property<DateOnly>("Reference")
+                        .HasColumnType("date")
+                        .HasColumnName("reference");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<int>("WorkspaceId")
+                        .HasColumnType("integer")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_month");
+
+                    b.HasIndex("WorkspaceId", "Reference")
+                        .IsUnique()
+                        .HasDatabaseName("ix_month_workspace_id_reference");
+
+                    b.ToTable("month", "monetra", t =>
+                        {
+                            t.HasCheckConstraint("ck_month_reference_first_day", "extract(day from reference) = 1");
                         });
                 });
 
@@ -231,6 +437,60 @@ namespace Monetra.Infra.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Monetra.Domain.Entities.Entry", b =>
+                {
+                    b.HasOne("Monetra.Domain.Entities.Profile", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_entry_profiles_created_by");
+
+                    b.HasOne("Monetra.Domain.Entities.Group", "Group")
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_entry_groups_group_id");
+
+                    b.HasOne("Monetra.Domain.Entities.Month", "Month")
+                        .WithMany("Entries")
+                        .HasForeignKey("MonthId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_entry_months_month_id");
+
+                    b.HasOne("Monetra.Domain.Entities.Profile", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_entry_profiles_updated_by");
+
+                    b.HasOne("Monetra.Domain.Entities.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_entry_workspaces_workspace_id");
+
+                    b.Navigation("Group");
+
+                    b.Navigation("Month");
+                });
+
+            modelBuilder.Entity("Monetra.Domain.Entities.Group", b =>
+                {
+                    b.HasOne("Monetra.Domain.Entities.Workspace", "Workspace")
+                        .WithMany("Groups")
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_entry_group_workspaces_workspace_id");
+
+                    b.Navigation("Workspace");
+                });
+
             modelBuilder.Entity("Monetra.Domain.Entities.Invitation", b =>
                 {
                     b.HasOne("Monetra.Domain.Entities.Profile", null)
@@ -246,6 +506,16 @@ namespace Monetra.Infra.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_invitation_workspaces_workspace_id");
+                });
+
+            modelBuilder.Entity("Monetra.Domain.Entities.Month", b =>
+                {
+                    b.HasOne("Monetra.Domain.Entities.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_month_workspaces_workspace_id");
                 });
 
             modelBuilder.Entity("Monetra.Domain.Entities.Workspace", b =>
@@ -277,8 +547,15 @@ namespace Monetra.Infra.Migrations
                     b.Navigation("Workspace");
                 });
 
+            modelBuilder.Entity("Monetra.Domain.Entities.Month", b =>
+                {
+                    b.Navigation("Entries");
+                });
+
             modelBuilder.Entity("Monetra.Domain.Entities.Workspace", b =>
                 {
+                    b.Navigation("Groups");
+
                     b.Navigation("Members");
                 });
 #pragma warning restore 612, 618
