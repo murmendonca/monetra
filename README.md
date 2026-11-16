@@ -6,7 +6,7 @@ Controle de despesas mensais: entradas, despesas, cartões, parcelamentos e valo
 - **Web:** React + TypeScript + Vite + Tailwind
 - **Banco e login:** Supabase (PostgreSQL + Supabase Auth)
 
-Requisitos e decisões: [docs/requisitos.md](docs/requisitos.md).
+Requisitos e decisões: [docs/requisitos.md](docs/requisitos.md). O que já foi feito e o que falta: [docs/progresso.md](docs/progresso.md).
 
 ## Estrutura
 
