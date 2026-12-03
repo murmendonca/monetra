@@ -1,0 +1,120 @@
+# Publica o Monetra (API + site) na VPS a cada push na main.
+# Build e testes nas máquinas do GitHub; a VPS só recebe os arquivos por SSH (usuário monetra-deploy).
+# Configuração única (VPS e segredos do ambiente "production"): docs/deploy.md
+
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Um deploy por vez; um push novo espera o anterior terminar.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build e testes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Testes
+        run: dotnet test src/Monetra.sln --configuration Release
+
+      - name: Publicar API
+        run: dotnet publish src/Monetra.Api/Monetra.Api.csproj --configuration Release --output out/api
+
+      - name: Bundle das migrations
+        run: |
+          dotnet tool install --global dotnet-ef --version 10.0.9
+          dotnet ef migrations bundle \
+            --project src/Monetra.Infra/Monetra.Infra.csproj \
+            --startup-project src/Monetra.Infra/Monetra.Infra.csproj \
+            --configuration Release \
+            --self-contained \
+            --target-runtime linux-x64 \
+            --output out/migrations/efbundle \
+            --force
+
+      - name: Lint e build do site
+        working-directory: web
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          if [ -z "$VITE_SUPABASE_URL" ] || [ -z "$VITE_SUPABASE_PUBLISHABLE_KEY" ]; then
+            echo "::error::Configure as variáveis VITE_SUPABASE_URL e VITE_SUPABASE_PUBLISHABLE_KEY (Settings > Secrets and variables > Actions > Variables)"
+            exit 1
+          fi
+          npm ci
+          npm run lint
+          npm run build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: monetra
+          path: |
+            out/api
+            out/migrations
+            web/dist
+          retention-days: 7
+
+  deploy:
+    name: Deploy na VPS
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://monetra.lojababychic.com.br
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: monetra
+
+      # Migrations antes de trocar a API: se falharem, a versão atual continua no ar.
+      - name: Aplicar migrations
+        env:
+          CONNSTRING: ${{ secrets.MONETRA_DB_MIGRATOR }}
+        run: |
+          chmod +x out/migrations/efbundle
+          out/migrations/efbundle --connection "$CONNSTRING"
+
+      - name: Preparar SSH
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_ed25519 ~/.ssh/known_hosts
+
+      - name: Copiar API e site
+        env:
+          TARGET: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+        run: |
+          ssh "$TARGET" 'rsync -a --delete /var/www/monetra/api/ /var/www/monetra/api_previous/'
+          rsync -rlz --delete --chmod=D755,F644 out/api/ "$TARGET:/var/www/monetra/api/"
+          rsync -rlz --delete --chmod=D755,F644 web/dist/ "$TARGET:/var/www/monetra/web/"
+
+      - name: Reiniciar API e checar /health
+        env:
+          TARGET: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+        run: |
+          ssh "$TARGET" 'sudo /usr/bin/systemctl restart monetra-api && sleep 5 && systemctl is-active monetra-api && curl -fsS http://127.0.0.1:5100/health'
