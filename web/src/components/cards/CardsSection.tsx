@@ -4,6 +4,7 @@ import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Card as Panel } from '@/components/ui/Card'
 import { Dialog } from '@/components/ui/Dialog'
+import { PlusIcon } from '@/components/ui/icons'
 import { useCardActions, useCards } from '@/hooks/useCards'
 import { useGroups } from '@/hooks/useMonth'
 import { useWorkspace } from '@/hooks/useWorkspace'
@@ -27,7 +28,16 @@ export function CardsSection() {
 
   return (
     <>
-      <Panel title="Cartões" actions={canEdit && <Button variant="secondary" onClick={() => open()}>+ Novo</Button>}>
+      <Panel
+        title="Cartões"
+        actions={
+          canEdit && (
+            <Button variant="soft" onClick={() => open()}>
+              <PlusIcon className="size-4" /> Novo
+            </Button>
+          )
+        }
+      >
         <p className="-mt-2 mb-2 text-sm text-slate-600">Cada cartão ativo ganha uma fatura em todo mês aberto. Informe o total ou detalhe as compras lá no mês.</p>
         {isLoading && <p className="text-sm text-slate-500">Carregando…</p>}
         {error && <Alert>{error.message}</Alert>}
@@ -42,7 +52,8 @@ export function CardsSection() {
                   {!card.active && <span className="shrink-0 rounded bg-slate-100 px-1.5 text-[11px] font-semibold text-slate-600">inativo</span>}
                 </span>
                 <span className="block truncate text-xs text-slate-500">
-                  {card.holder ? `${card.holder} · ` : ''}{card.closingDay ? `fecha dia ${card.closingDay} · ` : ''}vence dia {card.dueDay}
+                  {card.holder ? `${card.holder} · ` : ''}
+                  {card.closingDay ? `fecha dia ${card.closingDay} · ` : ''}vence dia {card.dueDay}
                 </span>
               </button>
               {canEdit && (

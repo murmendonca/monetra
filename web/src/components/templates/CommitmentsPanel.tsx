@@ -6,6 +6,7 @@ import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Dialog } from '@/components/ui/Dialog'
+import { PlusIcon } from '@/components/ui/icons'
 import { useGroups } from '@/hooks/useMonth'
 import { useCategories } from '@/hooks/useCategories'
 import { useInstallmentPlans, useRecurrences, useTemplateActions } from '@/hooks/useTemplates'
@@ -96,8 +97,8 @@ export function CommitmentsPanel() {
         title="Fixos mensais"
         actions={
           canEdit && (
-            <Button variant="secondary" onClick={() => openDialog({ kind: 'recurrence' })}>
-              + Novo
+            <Button variant="soft" onClick={() => openDialog({ kind: 'recurrence' })}>
+              <PlusIcon className="size-4" /> Novo
             </Button>
           )
         }
@@ -128,8 +129,8 @@ export function CommitmentsPanel() {
         title="Parcelamentos"
         actions={
           canEdit && (
-            <Button variant="secondary" onClick={() => openDialog({ kind: 'plan' })}>
-              + Novo
+            <Button variant="soft" onClick={() => openDialog({ kind: 'plan' })}>
+              <PlusIcon className="size-4" /> Novo
             </Button>
           )
         }
