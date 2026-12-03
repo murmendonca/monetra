@@ -28,6 +28,7 @@ export interface Entry {
   declaredAmount: number | null
   undetailedAmount: number | null
   purchases: CardPurchase[]
+  categoryId: number | null
 }
 
 export interface CardPurchase {
@@ -38,12 +39,21 @@ export interface CardPurchase {
   installmentPlanId: number | null
   installmentNumber: number | null
   installmentTotal: number | null
+  categoryId: number | null
 }
 
 export interface PurchaseInput {
   description: string
   amount: number
   purchaseDate: string | null
+  categoryId: number | null
+}
+
+/** Categoria opcional (Mercado, Saúde...): com o quê o dinheiro foi gasto. Independe do grupo. */
+export interface Category {
+  id: number
+  name: string
+  active: boolean
 }
 
 export interface GroupTotal {
@@ -102,4 +112,5 @@ export interface EntryInput {
   amount: number
   dueDay: number | null
   notes: string | null
+  categoryId: number | null
 }

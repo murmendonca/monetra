@@ -1,19 +1,26 @@
 import { useState } from 'react'
 import { Navigate, useParams } from 'react-router-dom'
 import { BillDetail } from '@/components/month/BillDetail'
-import { EntryForm } from '@/components/month/EntryForm'
+import { EntryForm, type EntrySubmission } from '@/components/month/EntryForm'
 import { EntryList } from '@/components/month/EntryList'
 import { MonthNavigator } from '@/components/month/MonthNavigator'
 import { MonthNotes } from '@/components/month/MonthNotes'
 import { OpenMonthCard } from '@/components/month/OpenMonthCard'
 import { SummaryCards } from '@/components/month/SummaryCards'
+import { UpcomingDue } from '@/components/month/UpcomingDue'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
-import { useGroups, useMonth, useMonthActions } from '@/hooks/useMonth'
+import { TrashIcon } from '@/components/ui/icons'
+import { useGroupActions, useGroups, useMonth, useMonthActions } from '@/hooks/useMonth'
+import { useInstallmentPlans, useRecurrences, useTemplateActions } from '@/hooks/useTemplates'
+import { SeriesInfo } from '@/components/month/SeriesInfo'
+import { EndForm } from '@/components/templates/EndForm'
+import type { InstallmentPlan, Recurrence } from '@/models/templates'
+import { useCategories, useCategoryActions } from '@/hooks/useCategories'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { currentMonth } from '@/lib/format'
-import type { Entry, Group, MonthDetail } from '@/models/month'
+import type { Entry, EntryInput, Group, MonthDetail } from '@/models/month'
 
 type EditorState = { mode: 'create'; groupId?: number } | { mode: 'edit'; entry: Entry } | { mode: 'bill'; entryId: number } | null
 
@@ -40,7 +47,7 @@ function MonthContent({ year, month }: { year: number; month: number }) {
   const actions = useMonthActions(active.id, year, month)
 
   return (
-    <div className="space-y-4 sm:space-y-5">
+    <div className={`space-y-4 sm:space-y-5 ${canEdit ? 'pb-20 sm:pb-0' : ''}`}>
       <div className="flex items-center justify-between gap-2">
         <MonthNavigator year={year} month={month} />
         {view?.detail && canEdit && <CloseMonthButton detail={view.detail} actions={actions} />}
@@ -82,21 +89,90 @@ function OpenedMonth({
   canEdit: boolean
   actions: ReturnType<typeof useMonthActions>
 }) {
+  const { active } = useWorkspace()
+  const templates = useTemplateActions(active.id)
+  const groupActions = useGroupActions(active.id)
+  const { data: categories = [] } = useCategories(active.id)
+  const categoryActions = useCategoryActions(active.id)
   const [editor, setEditor] = useState<EditorState>(null)
+  // Encerrar a série do lançamento aberto: abre por cima da gaveta de edição.
+  const [ending, setEnding] = useState<{ kind: 'recurrence'; item: Recurrence } | { kind: 'plan'; item: InstallmentPlan } | null>(null)
+  const recurrences = useRecurrences(active.id)
+  const plans = useInstallmentPlans(active.id)
+  const endMutation = ending?.kind === 'plan' ? templates.endPlan : templates.endRecurrence
+  // Muda a cada "Salvar e adicionar outro" para o formulário voltar limpo.
+  const [formKey, setFormKey] = useState(0)
   const closed = detail.closedAt !== null
   const readOnly = !canEdit || closed
-  const mutation = editor?.mode === 'edit' ? actions.updateEntry : actions.createEntry
   const busyEntryId = actions.setPaid.isPending ? (actions.setPaid.variables?.entryId ?? null) : null
+  const saving = [
+    actions.createEntry,
+    actions.updateEntry,
+    actions.addPurchase,
+    templates.createRecurrence,
+    templates.createPlan,
+    templates.updateRecurrence,
+    templates.updatePlan,
+  ]
+  const savingNow = saving.some((m) => m.isPending)
+  const saveError = saving.find((m) => m.error)?.error?.message ?? actions.deleteEntry.error?.message
 
-  function handleSubmit(input: Parameters<typeof actions.updateEntry.mutate>[0]['input'], paid: boolean) {
-    const done = { onSuccess: () => setEditor(null) }
-    if (editor?.mode === 'edit') actions.updateEntry.mutate({ entryId: editor.entry.id, input }, done)
-    else actions.createEntry.mutate({ monthId: detail.id, input: { ...input, paid } }, done)
+  function closeEditor() {
+    setEditor(null)
+    saving.forEach((m) => m.reset())
+  }
+
+  function handleSubmit(submission: EntrySubmission, keepOpen: boolean) {
+    const done = {
+      onSuccess: () => {
+        if (keepOpen) setFormKey((k) => k + 1)
+        else setEditor(null)
+      },
+    }
+    const period = { startYear: detail.year, startMonth: detail.month }
+    switch (submission.type) {
+      case 'entry':
+        if (editor?.mode === 'edit' && submission.scope === 'following') return saveFollowing(editor.entry, submission.input, done.onSuccess)
+        if (editor?.mode === 'edit') return actions.updateEntry.mutate({ entryId: editor.entry.id, input: submission.input }, done)
+        return actions.createEntry.mutate({ monthId: detail.id, input: { ...submission.input, paid: submission.paid } }, done)
+      case 'recurrence':
+        return templates.createRecurrence.mutate({ ...submission.input, ...period }, done)
+      case 'plan':
+        return templates.createPlan.mutate(
+          { ...submission.input, firstInstallmentNumber: 1, firstYear: detail.year, firstMonth: detail.month },
+          done,
+        )
+      case 'purchase':
+        return actions.addPurchase.mutate({ entryId: submission.billId, input: submission.input }, done)
+    }
+  }
+
+  /**
+   * "Este e os próximos": salva este mês (mesmo se já pago) e depois o fixo/parcelamento, que atualiza
+   * os meses seguintes ainda não pagos e vale para os que forem abertos depois.
+   */
+  async function saveFollowing(entry: Entry, input: EntryInput, onDone: () => void) {
+    const from = { applyToPendingEntries: true, fromYear: detail.year, fromMonth: detail.month }
+    const common = { groupId: input.groupId, description: input.description, dueDay: input.dueDay, notes: input.notes, categoryId: input.categoryId }
+    try {
+      await actions.updateEntry.mutateAsync({ entryId: entry.id, input })
+      if (entry.recurrenceId) await templates.updateRecurrence.mutateAsync({ id: entry.recurrenceId, data: { ...common, amount: input.amount, ...from } })
+      else if (entry.installmentPlanId)
+        await templates.updatePlan.mutateAsync({ id: entry.installmentPlanId, data: { ...common, installmentAmount: input.amount, ...from } })
+      onDone()
+    } catch {
+      // O erro aparece no formulário pelo estado da mutation que falhou.
+    }
   }
 
   function handleDelete(entry: Entry) {
     if (window.confirm(`Excluir "${entry.description}"?`))
       actions.deleteEntry.mutate(entry.id, { onSuccess: () => setEditor(null) })
+  }
+
+  function openEntry(entry: Entry) {
+    if (entry.cardId) setEditor({ mode: 'bill', entryId: entry.id })
+    else if (!readOnly) setEditor({ mode: 'edit', entry })
   }
 
   const actionError = actions.setPaid.error ?? actions.deleteEntry.error ?? actions.setClosed.error
@@ -108,26 +184,31 @@ function OpenedMonth({
 
       <SummaryCards summary={detail.summary} />
 
-      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      {/* A coluna lateral só aparece em telas bem largas: antes disso a tabela precisa de toda a largura. */}
+      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_18rem]">
         <EntryList
           groups={groups}
+          categories={categories}
           entries={detail.entries}
           readOnly={readOnly}
           busyEntryId={busyEntryId}
           onTogglePaid={(entry) => actions.setPaid.mutate({ entryId: entry.id, paid: entry.status !== 'Paid' })}
-          onEdit={(entry) => setEditor(entry.cardId ? { mode: 'bill', entryId: entry.id } : { mode: 'edit', entry })}
+          onEdit={openEntry}
+          onDelete={handleDelete}
           onAdd={(groupId) => {
-            actions.createEntry.reset()
+            saving.forEach((m) => m.reset())
             setEditor({ mode: 'create', groupId })
           }}
         />
 
-        <div className="lg:sticky lg:top-28">
+        <div className="grid gap-5 md:grid-cols-2 xl:sticky xl:top-6 xl:grid-cols-1">
+          <UpcomingDue entries={detail.entries} readOnly={readOnly} onOpen={openEntry} />
           <MonthNotes monthId={detail.id} notes={detail.notes} readOnly={readOnly} actions={actions} />
         </div>
       </div>
 
       <Dialog
+        variant="drawer"
         open={editor?.mode === 'bill'}
         title={`Fatura ${detail.entries.find((e) => editor?.mode === 'bill' && e.id === editor.entryId)?.description ?? ''}`}
         onClose={() => setEditor(null)}
@@ -135,28 +216,100 @@ function OpenedMonth({
         {editor?.mode === 'bill' &&
           (() => {
             const bill = detail.entries.find((e) => e.id === editor.entryId)
-            return bill ? <BillDetail bill={bill} readOnly={readOnly} actions={actions} onDelete={() => handleDelete(bill)} /> : null
+            return bill ? <BillDetail bill={bill} categories={categories} readOnly={readOnly} actions={actions} onDelete={() => handleDelete(bill)} /> : null
           })()}
       </Dialog>
 
       <Dialog
+        variant="drawer"
         open={editor?.mode === 'create' || editor?.mode === 'edit'}
         title={editor?.mode === 'edit' ? 'Editar lançamento' : 'Novo lançamento'}
-        onClose={() => {
-          setEditor(null)
-          mutation.reset()
-        }}
+        onClose={closeEditor}
+        footer={
+          <>
+            {editor?.mode === 'edit' && (
+              <Button
+                type="button"
+                variant="danger-ghost"
+                loading={actions.deleteEntry.isPending}
+                onClick={() => handleDelete(editor.entry)}
+                aria-label={`Excluir ${editor.entry.description}`}
+              >
+                <TrashIcon className="size-4" /> Excluir
+              </Button>
+            )}
+            {editor?.mode === 'create' && (
+              <Button type="submit" form="entry-form" data-keep="true" variant="secondary" disabled={savingNow} className="flex-1">
+                Salvar e adicionar outro
+              </Button>
+            )}
+            <Button type="submit" form="entry-form" loading={savingNow} className="flex-1">
+              {editor?.mode === 'edit' ? 'Salvar alterações' : 'Salvar'}
+            </Button>
+          </>
+        }
       >
         <EntryForm
+          key={`${editor?.mode === 'edit' ? editor.entry.id : 'new'}-${formKey}`}
+          formId="entry-form"
+          year={detail.year}
+          month={detail.month}
           groups={groups}
+          bills={detail.entries.filter((e) => e.cardId !== null)}
+          suggestions={[...new Set(detail.entries.map((e) => e.description))]}
           entry={editor?.mode === 'edit' ? editor.entry : undefined}
           defaultGroupId={editor?.mode === 'create' ? editor.groupId : undefined}
-          submitting={mutation.isPending}
-          error={mutation.error?.message ?? actions.deleteEntry.error?.message}
+          error={saveError}
           onSubmit={handleSubmit}
-          deleting={actions.deleteEntry.isPending}
-          onDelete={editor?.mode === 'edit' ? () => handleDelete(editor.entry) : undefined}
+          onCreateGroup={(name, kind) => groupActions.create.mutateAsync({ name, kind })}
+          categories={categories}
+          onCreateCategory={(name) => categoryActions.create.mutateAsync(name)}
+          series={
+            editor?.mode === 'edit' && (editor.entry.recurrenceId || editor.entry.installmentPlanId) ? (
+              <SeriesInfo
+                entry={editor.entry}
+                recurrences={recurrences.data}
+                plans={plans.data}
+                readOnly={readOnly}
+                onEndRecurrence={(item) => {
+                  templates.endRecurrence.reset()
+                  setEnding({ kind: 'recurrence', item })
+                }}
+                onEndPlan={(item) => {
+                  templates.endPlan.reset()
+                  setEnding({ kind: 'plan', item })
+                }}
+              />
+            ) : undefined
+          }
         />
+      </Dialog>
+
+      <Dialog open={ending !== null} title={ending?.kind === 'plan' ? 'Quitar parcelamento antes' : 'Encerrar fixo mensal'} onClose={() => setEnding(null)}>
+        {ending && (
+          <EndForm
+            description={ending.item.description}
+            explanation={
+              ending.kind === 'plan'
+                ? 'as parcelas param depois do mês escolhido. Parcelas não pagas dos meses seguintes já abertos são removidas.'
+                : 'deixa de ser lançado depois do mês escolhido. Lançamentos não pagos dos meses seguintes já abertos são removidos.'
+            }
+            defaultMonth={{ year: detail.year, month: detail.month }}
+            submitting={endMutation.isPending}
+            error={endMutation.error?.message}
+            onSubmit={(year, month) =>
+              endMutation.mutate(
+                { id: ending.item.id, year, month },
+                {
+                  onSuccess: () => {
+                    setEnding(null)
+                    setEditor(null)
+                  },
+                },
+              )
+            }
+          />
+        )}
       </Dialog>
     </>
   )

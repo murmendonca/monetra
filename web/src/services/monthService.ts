@@ -1,8 +1,16 @@
-import type { Entry, EntryInput, Group, MonthDetail, MonthNote, MonthNoteInput, MonthView, PurchaseInput } from '@/models/month'
+import type { Entry, EntryInput, EntryKind, Group, MonthDetail, MonthNote, MonthNoteInput, MonthView, PurchaseInput } from '@/models/month'
 import { api } from './api'
 
 export const monthService = {
   groups: (workspaceId: number) => api.get<Group[]>(`/workspaces/${workspaceId}/groups`),
+
+  createGroup: (workspaceId: number, input: { name: string; kind: EntryKind }) =>
+    api.post<Group>(`/workspaces/${workspaceId}/groups`, input),
+
+  updateGroup: (workspaceId: number, groupId: number, input: { name: string; active: boolean }) =>
+    api.put<Group>(`/workspaces/${workspaceId}/groups/${groupId}`, input),
+
+  reorderGroups: (workspaceId: number, groupIds: number[]) => api.put<void>(`/workspaces/${workspaceId}/groups/order`, { groupIds }),
 
   get: (workspaceId: number, year: number, month: number) =>
     api.get<MonthView>(`/workspaces/${workspaceId}/months/${year}/${month}`),

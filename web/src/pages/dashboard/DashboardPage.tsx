@@ -1,4 +1,7 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { CommitmentsPanel } from '@/components/templates/CommitmentsPanel'
+import { Dialog } from '@/components/ui/Dialog'
 import { BalanceChart } from '@/components/dashboard/BalanceChart'
 import { CurrentMonthPanel } from '@/components/dashboard/CurrentMonthPanel'
 import { GroupBreakdown } from '@/components/dashboard/GroupBreakdown'
@@ -38,6 +41,10 @@ export function DashboardPage() {
   const [range, setRange] = useState<Dashboard>()
   const period = periodFor(periodKey, range)
   const { data, isLoading, isFetching, error } = useDashboard(active.id, period)
+  // A lista de fixos e parcelas abre numa gaveta; "?fixos=1" na URL (ex.: vindo de /fixos) já abre aberta.
+  const [params, setParams] = useSearchParams()
+  const commitmentsOpen = params.has('fixos')
+  const setCommitmentsOpen = (open: boolean) => setParams(open ? { fixos: '1' } : {}, { replace: true })
 
   if (data && data !== range && (range?.firstYear !== data.firstYear || range?.lastYear !== data.lastYear || range?.lastMonth !== data.lastMonth))
     setRange(data)
@@ -49,7 +56,7 @@ export function DashboardPage() {
       {/* Cada fileira é uma grade própria: os cards lado a lado têm a mesma altura e o conteúdo começa na mesma linha. */}
       <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-2">
         <CurrentMonthPanel workspaceId={active.id} year={now.year} month={now.month} />
-        <InstallmentOutlook workspaceId={active.id} />
+        <InstallmentOutlook workspaceId={active.id} onManage={() => setCommitmentsOpen(true)} />
       </div>
 
       <section aria-labelledby="period-title" className="space-y-4 pt-2 sm:space-y-5 sm:pt-4">
@@ -112,6 +119,10 @@ export function DashboardPage() {
           </div>
         )}
       </section>
+
+      <Dialog variant="drawer" open={commitmentsOpen} title="Fixos e parcelas" onClose={() => setCommitmentsOpen(false)}>
+        <CommitmentsPanel />
+      </Dialog>
     </div>
   )
 }

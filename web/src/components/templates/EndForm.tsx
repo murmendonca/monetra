@@ -11,10 +11,12 @@ interface Props {
   submitting: boolean
   error?: string
   onSubmit: (year: number, month: number) => void
+  /** Mês sugerido; sem ele, o mês atual. */
+  defaultMonth?: { year: number; month: number }
 }
 
-export function EndForm({ description, explanation, submitting, error, onSubmit }: Props) {
-  const now = currentMonth()
+export function EndForm({ description, explanation, submitting, error, onSubmit, defaultMonth }: Props) {
+  const now = defaultMonth ?? currentMonth()
   const [value, setValue] = useState(toMonthInput(now.year, now.month))
 
   function handleSubmit(e: FormEvent) {

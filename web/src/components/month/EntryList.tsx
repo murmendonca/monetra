@@ -1,248 +1,577 @@
-import { useState } from 'react'
-import { CheckIcon, ChevronDownIcon, PlusIcon } from '@/components/ui/icons'
-import { formatCurrency, formatDayMonth } from '@/lib/format'
-import type { Entry, Group } from '@/models/month'
+import { useRef, useState, type MouseEvent, type PointerEvent } from 'react'
+import { ActionMenu, type MenuAction } from '@/components/ui/ActionMenu'
+import { CheckIcon, PencilIcon, PlusIcon, ReceiptIcon, SearchIcon, TrashIcon } from '@/components/ui/icons'
+import { daysBetween, formatCurrency, formatDayMonth, todayIso } from '@/lib/format'
+import type { Category, Entry, Group } from '@/models/month'
 
-type Filter = 'all' | 'open' | 'paid'
+type Filter = 'all' | 'open' | 'overdue' | 'paid'
+type GroupBy = 'group' | 'due'
 
 interface EntryListProps {
   groups: Group[]
+  categories: Category[]
   entries: Entry[]
   readOnly: boolean
   busyEntryId: number | null
   onTogglePaid: (entry: Entry) => void
   onEdit: (entry: Entry) => void
-  onAdd: (groupId: number) => void
+  onDelete: (entry: Entry) => void
+  onAdd: (groupId?: number) => void
+}
+
+interface Section {
+  key: string
+  title: string
+  tone?: 'danger'
+  /** Grupo do cadastro: só nesse modo a seção ganha "Adicionar em …" e o resumo de quanto falta. */
+  group?: Group
+  all: Entry[]
+  items: Entry[]
 }
 
 const filterMatches: Record<Filter, (e: Entry) => boolean> = {
   all: () => true,
   open: (e) => e.status !== 'Paid',
+  overdue: (e) => e.status === 'Overdue',
   paid: (e) => e.status === 'Paid',
 }
 
-const expandedKey = 'monetra.month.expandedGroups'
+const filterOptions: [Filter, string][] = [
+  ['all', 'Todos'],
+  ['open', 'A pagar'],
+  ['overdue', 'Atrasados'],
+  ['paid', 'Pagos'],
+]
 
-function readExpanded(): Set<number> {
+const groupByKey = 'monetra.month.groupBy'
+
+function readGroupBy(): GroupBy {
   try {
-    const raw = sessionStorage.getItem(expandedKey)
-    return new Set(raw ? (JSON.parse(raw) as number[]) : [])
+    return localStorage.getItem(groupByKey) === 'due' ? 'due' : 'group'
   } catch {
-    return new Set()
+    return 'group'
   }
 }
 
-function writeExpanded(ids: Set<number>) {
+function writeGroupBy(value: GroupBy) {
   try {
-    sessionStorage.setItem(expandedKey, JSON.stringify([...ids]))
+    localStorage.setItem(groupByKey, value)
   } catch {
-    // Sem armazenamento (aba privada): só não lembra entre os meses.
+    // Sem armazenamento (aba privada): só não lembra a escolha.
   }
 }
 
-function details(entry: Entry, paidLabel: string) {
+/** Ignora maiúsculas e acentos: "agua" encontra "Água". */
+function normalize(text: string) {
+  return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
+}
+
+const sum = (list: Entry[]) => list.reduce((total, e) => total + e.amount, 0)
+const byDue = (a: Entry, b: Entry) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999') || a.description.localeCompare(b.description)
+
+type Situation = { label: string; tone: 'paid' | 'overdue' | 'soon' | 'open' }
+
+function situation(entry: Entry, today: string): Situation {
+  const income = entry.kind === 'Income'
+  if (entry.status === 'Paid') return { label: income ? 'Recebido' : 'Pago', tone: 'paid' }
+  if (entry.status === 'Overdue') return { label: 'Atrasado', tone: 'overdue' }
+  const days = entry.dueDate ? daysBetween(today, entry.dueDate) : null
+  if (days === 0) return { label: income ? 'Entra hoje' : 'Vence hoje', tone: 'soon' }
+  if (days === 1) return { label: income ? 'Entra amanhã' : 'Vence amanhã', tone: 'soon' }
+  return { label: income ? 'A receber' : 'A pagar', tone: 'open' }
+}
+
+const situationClass: Record<Situation['tone'], string> = {
+  paid: 'bg-emerald-50 text-emerald-700',
+  overdue: 'bg-red-50 text-red-700',
+  soon: 'bg-amber-50 text-amber-800',
+  open: 'bg-slate-100 text-slate-600',
+}
+
+/** Segunda linha da descrição: só o contexto (o vencimento e a situação já têm coluna própria no desktop). */
+function context(entry: Entry, groupName: string | null) {
   const parts: string[] = []
-  if (entry.paidOn) parts.push(`${paidLabel} ${formatDayMonth(entry.paidOn)}`)
-  else parts.push(entry.dueDate ? `vence ${formatDayMonth(entry.dueDate)}` : 'sem vencimento')
-  if (entry.cardId) parts.push(entry.purchases.length > 0 ? `${entry.purchases.length} compra(s)` : 'toque para detalhar')
+  if (groupName) parts.push(groupName)
+  if (entry.cardId) parts.push(entry.purchases.length > 0 ? `${entry.purchases.length} compra(s)` : 'sem compras detalhadas')
   if (entry.undetailedAmount) parts.push(`faltam ${formatCurrency(entry.undetailedAmount)}`)
+  if (entry.paidOn) parts.push(`${entry.kind === 'Income' ? 'recebido' : 'pago'} em ${formatDayMonth(entry.paidOn)}`)
   if (entry.notes) parts.push(entry.notes)
   return parts.join(' · ')
 }
 
-export function EntryList({ groups, entries, readOnly, busyEntryId, onTogglePaid, onEdit, onAdd }: EntryListProps) {
+// Colunas do desktop: descrição | vencimento | situação | valor | ações. Cabeçalho e linhas usam a mesma grade; os dados ocupam as 4 primeiras via subgrid.
+const columns = 'md:grid md:grid-cols-[minmax(0,1fr)_5rem_7.5rem_7.5rem_9.5rem] md:items-center'
+
+export function EntryList({ groups, categories, entries, readOnly, busyEntryId, onTogglePaid, onEdit, onDelete, onAdd }: EntryListProps) {
   const [filter, setFilter] = useState<Filter>('all')
-  // Grupos começam recolhidos (o cabeçalho já mostra total e quanto falta); os abertos são lembrados entre os meses.
-  const [expanded, setExpandedState] = useState<Set<number>>(readExpanded)
+  const [groupBy, setGroupByState] = useState<GroupBy>(readGroupBy)
+  const [query, setQuery] = useState('')
+  const today = todayIso()
 
-  function setExpanded(update: (current: Set<number>) => Set<number>) {
-    setExpandedState((current) => {
-      const next = update(current)
-      writeExpanded(next)
-      return next
-    })
+  function setGroupBy(value: GroupBy) {
+    setGroupByState(value)
+    writeGroupBy(value)
   }
 
-  const counts = {
-    all: entries.length,
-    open: entries.filter(filterMatches.open).length,
-    paid: entries.filter(filterMatches.paid).length,
+  const search = normalize(query.trim())
+  const matches = (e: Entry) => filterMatches[filter](e) && (!search || normalize(`${e.description} ${e.notes ?? ''} ${e.categoryId ? (categoryName.get(e.categoryId) ?? '') : ''}`).includes(search))
+  const counts = Object.fromEntries(filterOptions.map(([key]) => [key, entries.filter(filterMatches[key]).length])) as Record<Filter, number>
+  const groupName = new Map(groups.map((g) => [g.id, g.name]))
+  const categoryName = new Map(categories.map((c) => [c.id, c.name]))
+
+  let sections: Section[]
+  if (groupBy === 'group') {
+    sections = groups
+      .filter((g) => g.active || entries.some((e) => e.groupId === g.id))
+      .map((group) => {
+        const all = entries.filter((e) => e.groupId === group.id)
+        return { key: `g${group.id}`, title: group.name, group, all, items: all.filter(matches).sort(byDue) }
+      })
+      // Grupo vazio só aparece na visão completa, para dar onde lançar.
+      .filter((s) => s.items.length > 0 || (filter === 'all' && !search && !readOnly))
+  } else {
+    const isSoon = (e: Entry) => e.dueDate !== null && daysBetween(today, e.dueDate) <= 7
+    const buckets: [string, string, (e: Entry) => boolean, Section['tone']?][] = [
+      ['overdue', 'Atrasado', (e) => e.status === 'Overdue', 'danger'],
+      ['soon', 'Próximos 7 dias', (e) => e.status === 'Pending' && isSoon(e)],
+      ['later', 'Mais adiante', (e) => e.status === 'Pending' && !isSoon(e)],
+      ['paid', 'Pagos e recebidos', (e) => e.status === 'Paid'],
+    ]
+    sections = buckets
+      .map(([key, title, test, tone]) => {
+        const all = entries.filter(test)
+        return { key, title, tone, all, items: all.filter(matches).sort(byDue) }
+      })
+      .filter((s) => s.items.length > 0)
   }
 
-  const visibleGroups = groups
-    .filter((g) => g.active || entries.some((e) => e.groupId === g.id))
-    .map((group) => {
-      const all = entries.filter((e) => e.groupId === group.id)
-      return { group, all, items: all.filter(filterMatches[filter]) }
-    })
-    .filter(({ items }) => filter === 'all' || items.length > 0)
-
-  const allOpen = visibleGroups.every(({ group }) => expanded.has(group.id))
-
-  function toggle(groupId: number) {
-    setExpanded((current) => {
-      const next = new Set(current)
-      if (next.has(groupId)) next.delete(groupId)
-      else next.add(groupId)
-      return next
-    })
-  }
-
-  function toggleAll() {
-    setExpanded(() => (allOpen ? new Set() : new Set(visibleGroups.map(({ group }) => group.id))))
-  }
+  const nothing = sections.every((s) => s.items.length === 0) && (search || filter !== 'all' || entries.length === 0)
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-2">
-        <div role="radiogroup" aria-label="Mostrar lançamentos" className="flex min-w-0 flex-1 rounded-lg bg-slate-200/70 p-0.5 text-sm sm:flex-none">
-          {(
-            [
-              ['all', 'Todos'],
-              ['open', 'A pagar'],
-              ['paid', 'Pagos'],
-            ] as const
-          ).map(([value, label]) => (
+    <div className="overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-slate-200">
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 p-2.5 sm:p-3">
+        <div role="radiogroup" aria-label="Mostrar lançamentos" className="flex w-full rounded-lg bg-slate-100 p-0.5 text-sm lg:w-auto">
+          {filterOptions.map(([value, label]) => (
             <button
               key={value}
               role="radio"
               aria-checked={filter === value}
               onClick={() => setFilter(value)}
-              className={`min-h-9 min-w-0 flex-1 whitespace-nowrap rounded-md px-1.5 font-medium transition-colors sm:flex-none sm:px-3 ${
+              className={`min-h-9 min-w-0 flex-1 whitespace-nowrap rounded-md px-1.5 font-medium transition-colors lg:flex-none lg:px-3 ${
                 filter === value ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              {label} <span className="hidden tabular-nums text-slate-400 min-[360px]:inline">{counts[value]}</span>
+              {label}{' '}
+              <span className={`hidden tabular-nums min-[400px]:inline ${value === 'overdue' && counts.overdue > 0 ? 'text-red-600' : 'text-slate-400'}`}>
+                {counts[value]}
+              </span>
             </button>
           ))}
         </div>
-        {filter === 'all' && visibleGroups.length > 0 && (
+
+        <label className="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-lg px-2.5 ring-1 ring-slate-300 focus-within:ring-2 focus-within:ring-brand-600 lg:max-w-60">
+          <SearchIcon className="size-4 shrink-0 text-slate-400" />
+          <span className="sr-only">Buscar lançamento</span>
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Buscar"
+            className="min-w-0 flex-1 bg-transparent py-1.5 text-base outline-none sm:text-sm"
+          />
+        </label>
+
+        <div role="radiogroup" aria-label="Agrupar por" className="flex shrink-0 items-center gap-2 text-sm text-slate-500 lg:ml-auto">
+          <span className="hidden xl:inline">Agrupar por</span>
+          <div className="flex rounded-lg bg-slate-100 p-0.5">
+            {(
+              [
+                ['group', 'Grupo'],
+                ['due', 'Vencimento'],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                role="radio"
+                aria-checked={groupBy === value}
+                onClick={() => setGroupBy(value)}
+                className={`min-h-9 whitespace-nowrap rounded-md px-2.5 font-medium transition-colors ${
+                  groupBy === value ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {!readOnly && (
           <button
-            onClick={toggleAll}
-            aria-label={allOpen ? 'Recolher todos os grupos' : 'Abrir todos os grupos'}
-            className="ml-auto min-h-9 shrink-0 whitespace-nowrap rounded-lg px-2 text-sm font-medium text-brand-700 hover:bg-brand-50"
+            onClick={() => onAdd()}
+            className="hidden min-h-9 shrink-0 items-center gap-1.5 rounded-lg bg-brand-700 px-3 text-sm font-semibold text-white hover:bg-brand-800 sm:inline-flex"
           >
-            {allOpen ? 'Recolher' : 'Abrir'}
-            <span className="hidden sm:inline"> tudo</span>
+            <PlusIcon className="size-4" /> Novo lançamento
           </button>
         )}
       </div>
 
-      {visibleGroups.length === 0 && (
-        <p className="rounded-xl bg-white px-4 py-6 text-center text-sm text-slate-500 ring-1 ring-slate-200">
-          {filter === 'open' ? 'Nada a pagar neste mês.' : 'Nenhum lançamento pago ainda.'}
+      <div className={`hidden border-b border-slate-200 py-2 pl-4 text-xs font-medium text-slate-500 ${columns}`} aria-hidden="true">
+        <span>Descrição</span>
+        <span className="text-center">Vencimento</span>
+        <span className="text-center">Situação</span>
+        <span className="pr-4 text-right">Valor</span>
+        <span className="text-center">Ações</span>
+      </div>
+
+      {nothing && (
+        <p className="px-4 py-8 text-center text-sm text-slate-500">
+          {search
+            ? `Nada encontrado para "${query.trim()}".`
+            : filter === 'open'
+              ? 'Nada a pagar neste mês.'
+              : filter === 'overdue'
+                ? 'Nenhuma conta atrasada.'
+                : filter === 'paid'
+                  ? 'Nenhum lançamento pago ainda.'
+                  : 'Nenhum lançamento neste mês.'}
         </p>
       )}
 
-      {visibleGroups.map(({ group, all, items }) => {
-        const isIncome = group.kind === 'Income'
-        const paidLabel = isIncome ? 'recebido' : 'pago'
-        const total = all.reduce((sum, e) => sum + e.amount, 0)
-        const open = all.filter((e) => e.status !== 'Paid').reduce((sum, e) => sum + e.amount, 0)
-        const hasOverdue = all.some((e) => e.status === 'Overdue')
-        const isOpen = filter !== 'all' || expanded.has(group.id)
-        const panelId = `group-${group.id}`
+      {sections.map((section) => (
+        <SectionBlock
+          key={section.key}
+          section={section}
+          showGroup={groupBy === 'due'}
+          groupName={groupName}
+          categoryName={categoryName}
+          today={today}
+          readOnly={readOnly}
+          busyEntryId={busyEntryId}
+          canAdd={!readOnly && groupBy === 'group' && filter === 'all' && !search}
+          onTogglePaid={onTogglePaid}
+          onEdit={onEdit}
+          onDelete={onDelete}
+          onAdd={onAdd}
+        />
+      ))}
 
-        return (
-          <section key={group.id} className="overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-slate-200">
-            <h2>
-              <button
-                onClick={() => filter === 'all' && toggle(group.id)}
-                aria-expanded={isOpen}
-                aria-controls={panelId}
-                className="flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-slate-50"
-              >
-                <ChevronDownIcon
-                  className={`size-4 shrink-0 text-slate-400 transition-transform duration-200 ${isOpen ? '' : '-rotate-90'} ${filter !== 'all' ? 'invisible' : ''}`}
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold text-slate-900">{group.name}</span>
-                  <span className="block truncate text-xs text-slate-500">
-                    {all.length === 0 ? 'nenhum lançamento' : all.length === 1 ? '1 lançamento' : `${all.length} lançamentos`}
-                  </span>
-                </span>
-                <span className="shrink-0 text-right">
-                  <span className="block font-semibold tabular-nums text-slate-900">{formatCurrency(total)}</span>
-                  {all.length > 0 && (
-                    <span className={`block text-xs tabular-nums ${open === 0 ? 'text-emerald-700' : hasOverdue ? 'text-red-700' : 'text-slate-500'}`}>
-                      {open === 0 ? (
-                        <span className="inline-flex items-center gap-0.5">
-                          <CheckIcon className="size-3.5" /> tudo {paidLabel}
-                        </span>
-                      ) : (
-                        `${formatCurrency(open)} ${isIncome ? 'a receber' : 'a pagar'}`
-                      )}
-                    </span>
-                  )}
-                </span>
-              </button>
-            </h2>
-
-            {isOpen && (
-              <div id={panelId} className="border-t border-slate-100">
-                {items.length > 0 && (
-                  <ul className="divide-y divide-slate-100">
-                    {items.map((entry) => {
-                      const isPaid = entry.status === 'Paid'
-                      const isOverdue = entry.status === 'Overdue'
-                      const canOpen = !readOnly || entry.cardId !== null
-                      return (
-                        <li key={entry.id} className="flex items-stretch">
-                          {/* Área de toque generosa para marcar como pago. */}
-                          <label className="flex min-h-12 w-12 shrink-0 cursor-pointer items-center justify-center">
-                            <input
-                              type="checkbox"
-                              checked={isPaid}
-                              disabled={readOnly || busyEntryId === entry.id}
-                              onChange={() => onTogglePaid(entry)}
-                              aria-label={`${isPaid ? 'Desmarcar' : 'Marcar'} ${entry.description} como ${paidLabel}`}
-                              className="size-5 cursor-pointer accent-emerald-600 disabled:cursor-default"
-                            />
-                          </label>
-                          <button
-                            className="flex min-w-0 flex-1 items-center gap-3 py-2 pr-4 text-left enabled:hover:bg-slate-50 disabled:cursor-default"
-                            disabled={!canOpen}
-                            onClick={() => onEdit(entry)}
-                          >
-                            <span className="min-w-0 flex-1">
-                              <span className={`block truncate text-[15px] leading-snug ${isPaid ? 'text-slate-500' : 'font-medium text-slate-900'}`}>
-                                {entry.description}
-                              </span>
-                              <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-slate-500">
-                                {entry.installmentNumber && entry.installmentTotal && (
-                                  <span className="shrink-0 rounded bg-indigo-50 px-1.5 font-semibold text-indigo-700 tabular-nums">
-                                    {entry.installmentNumber}/{entry.installmentTotal}
-                                  </span>
-                                )}
-                                {entry.recurrenceId && <span className="shrink-0 rounded bg-sky-50 px-1.5 font-semibold text-sky-700">fixo</span>}
-                                {isOverdue && <span className="shrink-0 font-semibold text-red-700">atrasado</span>}
-                                <span className="truncate">{details(entry, paidLabel)}</span>
-                              </span>
-                            </span>
-                            <span
-                              className={`shrink-0 tabular-nums ${isPaid ? 'text-slate-400' : isOverdue ? 'font-semibold text-red-700' : 'font-semibold text-slate-900'}`}
-                            >
-                              {formatCurrency(entry.amount)}
-                            </span>
-                          </button>
-                        </li>
-                      )
-                    })}
-                  </ul>
-                )}
-                {!readOnly && filter === 'all' && (
-                  <button
-                    onClick={() => onAdd(group.id)}
-                    className={`flex min-h-11 w-full items-center gap-2 px-4 text-sm font-medium text-brand-700 hover:bg-brand-50 ${items.length > 0 ? 'border-t border-slate-100' : ''}`}
-                  >
-                    <PlusIcon className="size-4" /> Adicionar em {group.name}
-                  </button>
-                )}
-              </div>
-            )}
-          </section>
-        )
-      })}
+      {!readOnly && (
+        // No celular o botão de lançar fica fixo embaixo, ao alcance do polegar.
+        <button
+          onClick={() => onAdd()}
+          aria-label="Novo lançamento"
+          className="fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] z-20 flex size-14 items-center justify-center rounded-2xl bg-brand-700 text-white shadow-lg shadow-brand-700/30 hover:bg-brand-800 sm:hidden"
+        >
+          <PlusIcon className="size-6" />
+        </button>
+      )}
     </div>
+  )
+}
+
+function SectionBlock({
+  section,
+  showGroup,
+  groupName,
+  categoryName,
+  today,
+  readOnly,
+  busyEntryId,
+  canAdd,
+  onTogglePaid,
+  onEdit,
+  onDelete,
+  onAdd,
+}: {
+  section: Section
+  showGroup: boolean
+  groupName: Map<number, string>
+  categoryName: Map<number, string>
+  today: string
+  readOnly: boolean
+  busyEntryId: number | null
+  canAdd: boolean
+  onTogglePaid: (entry: Entry) => void
+  onEdit: (entry: Entry) => void
+  onDelete: (entry: Entry) => void
+  onAdd: (groupId?: number) => void
+}) {
+  const { group, all, items } = section
+  const isIncome = group?.kind === 'Income'
+  const open = sum(all.filter((e) => e.status !== 'Paid'))
+  const headingId = `section-${section.key}`
+
+  return (
+    <section aria-labelledby={headingId}>
+      {/* Celular: nome inteiro em cima e o resumo embaixo, em vez de espremer tudo numa linha. */}
+      <div className="flex items-center gap-3 border-b border-slate-200 bg-slate-50 px-4 py-2">
+        <div className="min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-2">
+          <h2 id={headingId} className={`leading-snug font-semibold break-words sm:truncate ${section.tone === 'danger' ? 'text-red-700' : 'text-slate-900'}`}>
+            {section.title}
+          </h2>
+          <p className="shrink-0 text-xs text-slate-500">
+            {items.length === 1 ? '1 lançamento' : `${items.length} lançamentos`}
+            {group && all.length > 0 && (
+              <span className={`sm:hidden ${open === 0 ? 'text-emerald-700' : ''}`}>
+                {' · '}
+                {open === 0 ? (
+                <span className="inline-flex items-center gap-0.5">
+                  <CheckIcon className="size-3.5" /> tudo {isIncome ? 'recebido' : 'pago'}
+                </span>
+              ) : (
+                `${formatCurrency(open)} ${isIncome ? 'a receber' : 'a pagar'}`
+              )}
+              </span>
+            )}
+          </p>
+        </div>
+        <span className="shrink-0 text-right tabular-nums">
+          <span className="font-semibold text-slate-900">{formatCurrency(sum(group ? all : items))}</span>
+          {group && all.length > 0 && (
+            <span className={`ml-2 hidden text-xs sm:inline ${open === 0 ? 'text-emerald-700' : 'text-slate-500'}`}>
+              {open === 0 ? (
+                <span className="inline-flex items-center gap-0.5">
+                  <CheckIcon className="size-3.5" /> tudo {isIncome ? 'recebido' : 'pago'}
+                </span>
+              ) : (
+                `${formatCurrency(open)} ${isIncome ? 'a receber' : 'a pagar'}`
+              )}
+            </span>
+          )}
+        </span>
+      </div>
+
+      {items.length > 0 && (
+        <ul className="divide-y divide-slate-100">
+          {items.map((entry) => (
+            <EntryRow
+              key={entry.id}
+              entry={entry}
+              groupName={showGroup ? (groupName.get(entry.groupId) ?? null) : null}
+              categoryName={entry.categoryId ? (categoryName.get(entry.categoryId) ?? null) : null}
+              today={today}
+              readOnly={readOnly}
+              busy={busyEntryId === entry.id}
+              onTogglePaid={onTogglePaid}
+              onEdit={onEdit}
+              onDelete={onDelete}
+            />
+          ))}
+        </ul>
+      )}
+
+      {canAdd && group && (
+        <button
+          onClick={() => onAdd(group.id)}
+          className={`flex min-h-11 w-full items-center gap-2 px-4 text-sm font-medium text-brand-700 hover:bg-brand-50 ${items.length > 0 ? 'border-t border-slate-100' : ''}`}
+        >
+          <PlusIcon className="size-4" /> Adicionar em {group.name}
+        </button>
+      )}
+    </section>
+  )
+}
+
+function EntryRow({
+  entry,
+  groupName,
+  categoryName,
+  today,
+  readOnly,
+  busy,
+  onTogglePaid,
+  onEdit,
+  onDelete,
+}: {
+  entry: Entry
+  groupName: string | null
+  categoryName: string | null
+  today: string
+  readOnly: boolean
+  busy: boolean
+  onTogglePaid: (entry: Entry) => void
+  onEdit: (entry: Entry) => void
+  onDelete: (entry: Entry) => void
+}) {
+  const isPaid = entry.status === 'Paid'
+  const isOverdue = entry.status === 'Overdue'
+  const isIncome = entry.kind === 'Income'
+  const sit = situation(entry, today)
+  const menu: MenuAction[] = [
+    ...(entry.cardId !== null
+      ? [{ label: 'Ver fatura', icon: ReceiptIcon, onSelect: () => onEdit(entry) }]
+      : readOnly
+        ? []
+        : [{ label: 'Editar', icon: PencilIcon, onSelect: () => onEdit(entry) }]),
+    ...(readOnly ? [] : [{ label: entry.cardId !== null ? 'Excluir fatura' : 'Excluir', icon: TrashIcon, tone: 'danger' as const, onSelect: () => onDelete(entry) }]),
+  ]
+  const details = context(entry, groupName)
+  const due = entry.dueDate ? formatDayMonth(entry.dueDate) : null
+
+  const swipe = useSwipeToPay(!readOnly && !busy, () => onTogglePaid(entry))
+  const amountClass = isPaid ? 'text-slate-400' : isOverdue ? 'font-semibold text-red-700' : isIncome ? 'font-semibold text-emerald-700' : 'font-semibold text-slate-900'
+
+  return (
+    <li className="relative overflow-hidden">
+      {/* Fica atrás da linha e aparece conforme ela desliza para a esquerda. */}
+      {swipe.offset < 0 && (
+        <div
+          aria-hidden="true"
+          className={`absolute inset-0 flex items-center justify-end gap-1.5 pr-5 text-sm font-semibold text-white transition-colors ${
+            isPaid ? (swipe.armed ? 'bg-slate-600' : 'bg-slate-400') : swipe.armed ? 'bg-emerald-600' : 'bg-emerald-400'
+          }`}
+        >
+          {isPaid ? (
+            'Desfazer'
+          ) : (
+            <>
+              <CheckIcon className="size-4" /> {isIncome ? 'Receber' : 'Pagar'}
+            </>
+          )}
+        </div>
+      )}
+      <div
+        {...swipe.handlers}
+        style={{ transform: swipe.offset ? `translateX(${swipe.offset}px)` : undefined }}
+        className={`relative flex touch-pan-y items-center gap-3 bg-white pr-3 md:gap-0 md:pr-0 ${swipe.dragging ? '' : 'transition-transform duration-200'} ${columns}`}
+      >
+      {/* A linha só mostra os dados; editar e pagar são botões explícitos na coluna de ações. */}
+      <div className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-4 md:col-span-4 md:grid md:min-h-14 md:grid-cols-subgrid md:gap-0 md:py-2">
+        <span className="min-w-0 flex-1 md:pr-4">
+          {/* Celular: o nome quebra linha e as etiquetas seguem o texto. Desktop: uma linha só, com o nome completo no title. */}
+          <span className="block min-w-0 [&>.tag]:ml-1.5 [&>.tag]:inline-block [&>.tag]:align-[1px] md:flex md:items-center md:gap-1.5 md:[&>.tag]:ml-0" title={entry.description}>
+            <span className={`text-[15px] leading-snug break-words md:truncate ${isPaid ? 'text-slate-500' : 'font-medium text-slate-900'}`}>{entry.description}</span>
+            {entry.installmentNumber && entry.installmentTotal && (
+              <span className="tag shrink-0 rounded bg-indigo-50 px-1.5 text-xs leading-5 font-semibold text-indigo-700 tabular-nums">
+                {entry.installmentNumber}/{entry.installmentTotal}
+              </span>
+            )}
+            {entry.recurrenceId && <span className="tag shrink-0 rounded bg-sky-50 px-1.5 text-xs leading-5 font-semibold text-sky-700">fixo</span>}
+            {entry.cardId && <span className="tag shrink-0 rounded bg-violet-50 px-1.5 text-xs leading-5 font-semibold text-violet-700">cartão</span>}
+            {categoryName && <span className="tag shrink-0 rounded bg-teal-50 px-1.5 text-xs leading-5 font-semibold text-teal-800">{categoryName}</span>}
+          </span>
+          {/* No celular a situação e o vencimento entram aqui; no desktop eles têm colunas próprias. */}
+          <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-slate-500">
+            <span className={`shrink-0 rounded-full px-1.5 font-semibold md:hidden ${situationClass[sit.tone]}`}>{sit.label}</span>
+            {due && !isPaid && <span className="shrink-0 md:hidden">{due}</span>}
+            {details && <span className="truncate">{details}</span>}
+          </span>
+        </span>
+
+        <span className="hidden text-center text-sm text-slate-700 tabular-nums md:block">{due ?? '—'}</span>
+        <span className="hidden text-center md:block">
+          <span className={`rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${situationClass[sit.tone]}`}>{sit.label}</span>
+        </span>
+        <span className={`shrink-0 text-right whitespace-nowrap tabular-nums md:pr-4 ${amountClass}`}>
+          {isIncome && !isPaid ? '+ ' : ''}
+          {formatCurrency(entry.amount)}
+        </span>
+      </div>
+
+      <span className="flex shrink-0 items-center justify-end gap-1 md:justify-center">
+        {!readOnly && <PayButton entry={entry} busy={busy} onClick={() => onTogglePaid(entry)} />}
+        {menu.length > 0 && <ActionMenu label={`Ações de ${entry.description}`} actions={menu} />}
+      </span>
+      </div>
+    </li>
+  )
+}
+
+const SWIPE_TRIGGER = 88
+const SWIPE_MAX = 132
+
+/**
+ * Deslizar a linha para a esquerda (só no toque) marca ou desmarca como pago ao soltar depois do limite.
+ * A rolagem vertical continua com o navegador (touch-action: pan-y); só gestos claramente horizontais viram arraste.
+ */
+function useSwipeToPay(enabled: boolean, onTrigger: () => void) {
+  const [offset, setOffset] = useState(0)
+  const [dragging, setDragging] = useState(false)
+  const start = useRef<{ x: number; y: number; horizontal: boolean | null } | null>(null)
+  // Um arraste termina com um "click" no botão de baixo: ele não pode abrir o lançamento.
+  const swallowClick = useRef(false)
+  const armed = offset <= -SWIPE_TRIGGER
+
+  function reset() {
+    start.current = null
+    setDragging(false)
+    setOffset(0)
+  }
+
+  const handlers = {
+    onPointerDown(e: PointerEvent<HTMLDivElement>) {
+      swallowClick.current = false
+      if (!enabled || e.pointerType !== 'touch') return
+      start.current = { x: e.clientX, y: e.clientY, horizontal: null }
+    },
+    onPointerMove(e: PointerEvent<HTMLDivElement>) {
+      const s = start.current
+      if (!s) return
+      const dx = e.clientX - s.x
+      const dy = e.clientY - s.y
+      if (s.horizontal === null) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return
+        s.horizontal = Math.abs(dx) > Math.abs(dy) && dx < 0
+        if (!s.horizontal) return reset()
+        e.currentTarget.setPointerCapture(e.pointerId)
+        swallowClick.current = true
+        setDragging(true)
+      }
+      const next = Math.max(-SWIPE_MAX, Math.min(0, dx))
+      // Um toque leve no celular ao passar do limite, para sentir que vai soltar.
+      if (next <= -SWIPE_TRIGGER !== offset <= -SWIPE_TRIGGER) navigator.vibrate?.(8)
+      setOffset(next)
+    },
+    onPointerUp() {
+      if (start.current?.horizontal && armed) onTrigger()
+      reset()
+    },
+    onPointerCancel: reset,
+    onClickCapture(e: MouseEvent) {
+      if (!swallowClick.current) return
+      swallowClick.current = false
+      e.preventDefault()
+      e.stopPropagation()
+    },
+  }
+
+  return { offset, dragging, armed, handlers }
+}
+
+/** "Pagar" / "Receber" em texto; depois vira "✓ Pago" e, ao passar o mouse, mostra que um clique desfaz. */
+function PayButton({ entry, busy, onClick }: { entry: Entry; busy: boolean; onClick: () => void }) {
+  const isPaid = entry.status === 'Paid'
+  const isIncome = entry.kind === 'Income'
+  const done = isIncome ? 'Recebido' : 'Pago'
+  const verb = isIncome ? 'Receber' : 'Pagar'
+
+  if (isPaid)
+    return (
+      <button
+        onClick={onClick}
+        disabled={busy}
+        aria-label={`Desfazer: marcar ${entry.description} como não ${isIncome ? 'recebido' : 'pago'}`}
+        className="group inline-flex min-h-9 min-w-[4.75rem] items-center justify-center gap-1 rounded-lg bg-emerald-50 px-2.5 text-sm font-semibold text-emerald-700 ring-1 ring-transparent transition-colors hover:bg-white hover:text-slate-600 hover:ring-slate-300 disabled:opacity-60"
+      >
+        <span className="inline-flex items-center gap-1 group-hover:hidden">
+          <CheckIcon className="size-4" /> {done}
+        </span>
+        <span className="hidden group-hover:inline">Desfazer</span>
+      </button>
+    )
+
+  return (
+    <button
+      onClick={onClick}
+      disabled={busy}
+      aria-label={`${verb} ${entry.description}`}
+      className={`inline-flex min-h-9 min-w-[4.75rem] items-center justify-center rounded-lg px-2.5 text-sm font-semibold transition-colors disabled:opacity-60 ${
+        entry.status === 'Overdue'
+          ? 'bg-brand-700 text-white hover:bg-brand-800'
+          : 'bg-white text-brand-700 ring-1 ring-brand-700 hover:bg-brand-50'
+      }`}
+    >
+      {busy ? '…' : verb}
+    </button>
   )
 }

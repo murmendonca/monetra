@@ -1,15 +1,18 @@
 import type { InstallmentPlan, Recurrence, TemplateData } from '@/models/templates'
 import { api } from './api'
 
+/** Mês a partir do qual as parcelas/lançamentos pendentes são atualizados (padrão: o mês atual). */
+type FromMonth = { fromYear?: number; fromMonth?: number }
+
 const base = (workspaceId: number) => `/workspaces/${workspaceId}`
 
 export const templateService = {
   recurrences: (workspaceId: number) => api.get<Recurrence[]>(`${base(workspaceId)}/recurrences`),
 
-  createRecurrence: (workspaceId: number, data: TemplateData & { startYear: number; startMonth: number }) =>
+  createRecurrence: (workspaceId: number, data: TemplateData & { startYear: number; startMonth: number; months?: number | null }) =>
     api.post<Recurrence>(`${base(workspaceId)}/recurrences`, data),
 
-  updateRecurrence: (workspaceId: number, id: number, data: TemplateData & { applyToPendingEntries: boolean }) =>
+  updateRecurrence: (workspaceId: number, id: number, data: TemplateData & { applyToPendingEntries: boolean } & FromMonth) =>
     api.put<Recurrence>(`${base(workspaceId)}/recurrences/${id}`, data),
 
   endRecurrence: (workspaceId: number, id: number, lastYear: number, lastMonth: number) =>
@@ -31,7 +34,7 @@ export const templateService = {
   updatePlan: (
     workspaceId: number,
     id: number,
-    data: Omit<TemplateData, 'amount'> & { installmentAmount: number; applyToPendingEntries: boolean },
+    data: Omit<TemplateData, 'amount'> & { installmentAmount: number; applyToPendingEntries: boolean } & FromMonth,
   ) => api.put<InstallmentPlan>(`${base(workspaceId)}/installment-plans/${id}`, data),
 
   endPlan: (workspaceId: number, id: number, lastYear: number, lastMonth: number) =>

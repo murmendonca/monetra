@@ -47,16 +47,17 @@ export function MonthNotes({ monthId, notes, readOnly, actions }: MonthNotesProp
           {readOnly ? 'Nenhuma anotação neste mês.' : 'Lembretes, simulações, combinados: cada assunto numa anotação.'}
         </p>
       ) : (
-        <ul className="divide-y divide-slate-100">
+        // Cada anotação como um bilhete amarelo, como um post-it colado no mês.
+        <ul className="space-y-2 p-3">
           {notes.map((note) => (
             <li key={note.id}>
               <button
                 onClick={() => open(note)}
                 disabled={readOnly}
-                className="block w-full px-4 py-3 text-left enabled:hover:bg-slate-50 disabled:cursor-default"
+                className="block w-full rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-left transition-colors enabled:hover:border-amber-300 enabled:hover:bg-amber-100/70 disabled:cursor-default"
               >
                 {note.title && <span className="block truncate text-sm font-semibold text-slate-900">{note.title}</span>}
-                <span className={`line-clamp-4 whitespace-pre-line text-sm leading-relaxed ${note.title ? 'mt-0.5 text-slate-600' : 'text-slate-800'}`}>
+                <span className={`line-clamp-4 whitespace-pre-line text-sm leading-relaxed ${note.title ? 'mt-0.5 text-slate-700' : 'text-slate-800'}`}>
                   {note.content}
                 </span>
               </button>

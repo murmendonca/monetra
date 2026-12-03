@@ -67,3 +67,17 @@ export function formatAxisAmount(value: number) {
 export function formatPercent(value: number) {
   return new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 1 }).format(value)
 }
+
+/** Data de hoje no fuso de São Paulo, como "2026-12-14". */
+export function todayIso() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+}
+
+/** Dias corridos de `from` até `to` (datas ISO "aaaa-mm-dd"); negativo se `to` já passou. */
+export function daysBetween(from: string, to: string) {
+  const utc = (iso: string) => {
+    const [y, m, d] = iso.split('-').map(Number)
+    return Date.UTC(y, m - 1, d)
+  }
+  return Math.round((utc(to) - utc(from)) / 86_400_000)
+}

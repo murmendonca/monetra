@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from 'react'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
+import { CategorySelect } from '@/components/ui/CategorySelect'
 import { SelectField } from '@/components/ui/SelectField'
 import { TextField } from '@/components/ui/TextField'
 import { currentMonth, formatAmountInput, formatCurrency, parseCurrency } from '@/lib/format'
 import { fromMonthInput, toMonthInput } from '@/lib/monthInput'
-import type { Group } from '@/models/month'
+import type { Category, Group } from '@/models/month'
 import type { InstallmentPlan } from '@/models/templates'
 
 export interface InstallmentFormValues {
@@ -18,11 +19,13 @@ export interface InstallmentFormValues {
   firstMonth: number
   dueDay: number | null
   notes: string | null
+  categoryId: number | null
   applyToPendingEntries: boolean
 }
 
 interface Props {
   groups: Group[]
+  categories: Category[]
   plan?: InstallmentPlan
   submitting: boolean
   error?: string
@@ -30,7 +33,7 @@ interface Props {
   onSubmit: (values: InstallmentFormValues) => void
 }
 
-export function InstallmentForm({ groups, plan, submitting, error, onSubmit, onEnd }: Props) {
+export function InstallmentForm({ groups, categories, plan, submitting, error, onSubmit, onEnd }: Props) {
   const now = currentMonth()
   const activeGroups = groups.filter((g) => g.active || g.id === plan?.groupId)
   const [groupId, setGroupId] = useState(plan?.groupId ?? activeGroups.find((g) => g.name === 'Demais Despesas')?.id ?? activeGroups[0]?.id ?? 0)
@@ -41,6 +44,7 @@ export function InstallmentForm({ groups, plan, submitting, error, onSubmit, onE
   const [first, setFirst] = useState(toMonthInput(plan?.firstYear ?? now.year, plan?.firstMonth ?? now.month))
   const [dueDay, setDueDay] = useState(plan?.dueDay?.toString() ?? '')
   const [notes, setNotes] = useState(plan?.notes ?? '')
+  const [categoryId, setCategoryId] = useState<number | null>(plan?.categoryId ?? null)
   const [applyToPending, setApplyToPending] = useState(true)
   const [localError, setLocalError] = useState<string | null>(null)
 
@@ -65,6 +69,7 @@ export function InstallmentForm({ groups, plan, submitting, error, onSubmit, onE
       firstMonth: firstMonth.month,
       dueDay: dueDay ? Number(dueDay) : null,
       notes: notes.trim() || null,
+      categoryId,
       applyToPendingEntries: applyToPending,
     })
   }
@@ -79,6 +84,7 @@ export function InstallmentForm({ groups, plan, submitting, error, onSubmit, onE
           </option>
         ))}
       </SelectField>
+      <CategorySelect categories={categories} value={categoryId} onChange={setCategoryId} />
       <TextField label="Descrição" required maxLength={120} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Ex.: Geladeira" />
       <div className="grid grid-cols-2 gap-3">
         <TextField label="Valor da parcela (R$)" required inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" />

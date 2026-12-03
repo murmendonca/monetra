@@ -1,97 +1,513 @@
-import { useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { Alert } from '@/components/ui/Alert'
-import { Button } from '@/components/ui/Button'
-import { TextField } from '@/components/ui/TextField'
-import { formatAmountInput, parseCurrency } from '@/lib/format'
-import type { Entry, EntryInput, Group } from '@/models/month'
+import { formatAmountInput, formatCurrency, monthLabel, parseCurrency, shiftMonth } from '@/lib/format'
+import type { Category, Entry, EntryInput, EntryKind, Group, PurchaseInput } from '@/models/month'
+import type { TemplateData } from '@/models/templates'
+
+type Kind = 'expense' | 'income' | 'card'
+type Repeat = 'once' | 'monthly' | 'installments'
+
+/** O que o formulário pede para salvar; quem chama decide qual endpoint usar. */
+export type EntrySubmission =
+  /** scope "following": também atualiza o fixo/parcelamento e os meses seguintes ainda não pagos. */
+  | { type: 'entry'; input: EntryInput; paid: boolean; scope: 'this' | 'following' }
+  /** months: quantos meses lançar (nulo = sem fim). */
+  | { type: 'recurrence'; input: TemplateData & { months: number | null } }
+  | { type: 'plan'; input: Omit<TemplateData, 'amount'> & { installmentAmount: number; totalInstallments: number } }
+  | { type: 'purchase'; billId: number; input: PurchaseInput & { installments: number } }
 
 interface EntryFormProps {
+  /** id do <form>: os botões de salvar ficam no rodapé fixo da gaveta, fora do form. */
+  formId: string
+  year: number
+  month: number
   groups: Group[]
+  /** Faturas de cartão deste mês, para "Compra no cartão". */
+  bills: Entry[]
+  /** Descrições já usadas no mês, sugeridas enquanto digita. */
+  suggestions: string[]
   entry?: Entry
   defaultGroupId?: number
-  submitting: boolean
   error?: string
-  onSubmit: (input: EntryInput, paid: boolean) => void
+  onSubmit: (submission: EntrySubmission, keepOpen: boolean) => void
   onDelete?: () => void
+  /** Resumo da série (fixo/parcelamento) mostrado no topo da edição. */
+  series?: ReactNode
   deleting?: boolean
+  /** Cria um grupo sem sair do formulário; sem isso, a opção "+ Novo grupo" não aparece. */
+  onCreateGroup?: (name: string, kind: EntryKind) => Promise<Group>
+  categories: Category[]
+  onCreateCategory?: (name: string) => Promise<Category>
 }
 
-export function EntryForm({ groups, entry, defaultGroupId, submitting, error, onSubmit, onDelete, deleting }: EntryFormProps) {
-  const activeGroups = groups.filter((g) => g.active || g.id === entry?.groupId)
-  const [groupId, setGroupId] = useState(entry?.groupId ?? defaultGroupId ?? activeGroups[0]?.id ?? 0)
+const shortMonths = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
+
+function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
+  return (
+    <div role="radiogroup" aria-label={label} className="flex rounded-lg bg-slate-100 p-0.5 text-sm">
+      {options.map(([key, text]) => (
+        <button
+          key={key}
+          type="button"
+          role="radio"
+          aria-checked={value === key}
+          onClick={() => onChange(key)}
+          className={`min-h-9 min-w-0 flex-1 rounded-md px-2 py-1 leading-tight font-medium transition-colors ${
+            value === key ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          {text}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function Chips({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <fieldset>
+      <legend className="mb-1.5 text-sm font-medium text-slate-700">{label}</legend>
+      <div className="flex flex-wrap gap-1.5">{children}</div>
+    </fieldset>
+  )
+}
+
+function Chip({ selected, onClick, children }: { selected: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onClick}
+      className={`min-h-9 rounded-full px-3 text-sm font-medium ring-1 transition-colors ${
+        selected ? 'bg-brand-50 text-brand-800 ring-brand-600' : 'bg-white text-slate-700 ring-slate-300 hover:bg-slate-50'
+      }`}
+    >
+      {children}
+    </button>
+  )
+}
+
+const inputClass =
+  'block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-900 placeholder:text-slate-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/30'
+
+export function EntryForm({ formId, year, month, groups: baseGroups, bills, suggestions, entry, defaultGroupId, error, onSubmit, onDelete, deleting, onCreateGroup, categories: baseCategories, onCreateCategory, series }: EntryFormProps) {
+  // Grupos criados aqui aparecem na hora, antes de a lista do servidor recarregar.
+  const [createdGroups, setCreatedGroups] = useState<Group[]>([])
+  const groups = [...baseGroups, ...createdGroups.filter((c) => !baseGroups.some((g) => g.id === c.id))]
+  const editing = entry !== undefined
+  const defaultGroup = groups.find((g) => g.id === (entry?.groupId ?? defaultGroupId))
+  const [kind, setKind] = useState<Kind>(entry?.kind === 'Income' || defaultGroup?.kind === 'Income' ? 'income' : 'expense')
+  const entryKind: EntryKind = kind === 'income' ? 'Income' : 'Expense'
+  const kindGroups = groups.filter((g) => (g.active || g.id === entry?.groupId) && g.kind === entryKind)
+
+  const [groupId, setGroupId] = useState(defaultGroup?.id ?? 0)
+  const [billId, setBillId] = useState(bills[0]?.id ?? 0)
   const [description, setDescription] = useState(entry?.description ?? '')
   const [amount, setAmount] = useState(entry ? formatAmountInput(entry.amount) : '')
   const [dueDay, setDueDay] = useState(entry?.dueDay?.toString() ?? '')
   const [notes, setNotes] = useState(entry?.notes ?? '')
+  const [repeat, setRepeat] = useState<Repeat>('once')
+  const [parcels, setParcels] = useState('2')
+  const [limited, setLimited] = useState(false)
+  const [monthsText, setMonthsText] = useState('3')
   const [paid, setPaid] = useState(false)
+  const [scope, setScope] = useState<'this' | 'following'>('this')
+  const [categoryId, setCategoryId] = useState<number | null>(entry?.categoryId ?? null)
+  const [createdCategories, setCreatedCategories] = useState<Category[]>([])
+  const categories = [...baseCategories, ...createdCategories.filter((c) => !baseCategories.some((b) => b.id === c.id))].filter(
+    (c) => c.active || c.id === entry?.categoryId,
+  )
+  const linked = entry ? (entry.recurrenceId ? 'fixo' : entry.installmentPlanId ? 'parcelamento' : null) : null
   const [localError, setLocalError] = useState<string | null>(null)
 
-  function handleSubmit(e: FormEvent) {
-    e.preventDefault()
-    const parsedAmount = parseCurrency(amount)
-    if (parsedAmount === null) {
-      setLocalError('Informe um valor válido, por exemplo 1.234,56.')
-      return
+  // Ao trocar de tipo, o grupo escolhido pode não valer mais: cai no primeiro do tipo.
+  const effectiveGroupId = kindGroups.some((g) => g.id === groupId) ? groupId : (kindGroups[0]?.id ?? 0)
+  const parsedAmount = parseCurrency(amount)
+  const parcelCount = Math.max(2, Math.min(480, Number(parcels) || 2))
+  const monthCount = Math.max(1, Math.min(480, Number(monthsText) || 1))
+  const isCard = kind === 'card'
+  const allowsPaid = !editing && !isCard && repeat === 'once'
+
+  function preview() {
+    if (parsedAmount === null) return null
+    const value = formatCurrency(parsedAmount)
+    if (repeat === 'monthly' && limited) {
+      const last = shiftMonth(year, month, monthCount - 1)
+      return monthCount === 1
+        ? `Entra só em ${monthLabel(year, month).toLowerCase()}: ${value}.`
+        : `${value} por mês durante ${monthCount} meses, de ${shortMonths[month - 1]}/${String(year).slice(2)} a ${shortMonths[last.month - 1]}/${String(last.year).slice(2)} (total ${formatCurrency(parsedAmount * monthCount)}).`
     }
-    setLocalError(null)
-    onSubmit(
-      {
-        groupId,
-        description: description.trim(),
-        amount: parsedAmount,
-        dueDay: dueDay ? Number(dueDay) : null,
-        notes: notes.trim() || null,
-      },
-      paid,
-    )
+    if (repeat === 'monthly') return `Entra todo mês a partir de ${monthLabel(year, month).toLowerCase()}, até você encerrar: ${value} por mês.`
+    if (repeat === 'installments') {
+      const last = shiftMonth(year, month, parcelCount - 1)
+      return `${parcelCount} parcelas de ${value} (total ${formatCurrency(parsedAmount * parcelCount)}), de ${shortMonths[month - 1]}/${String(year).slice(2)} a ${shortMonths[last.month - 1]}/${String(last.year).slice(2)}.`
+    }
+    return null
   }
 
+  function handleSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const keepOpen = (e.nativeEvent as SubmitEvent).submitter?.dataset.keep === 'true'
+    if (parsedAmount === null || parsedAmount <= 0) return setLocalError('Informe um valor válido, por exemplo 1.234,56.')
+    if (!description.trim()) return setLocalError('Informe uma descrição.')
+    setLocalError(null)
+
+    const base = { description: description.trim(), notes: notes.trim() || null, categoryId }
+    const day = dueDay ? Number(dueDay) : null
+
+    if (isCard) {
+      if (!billId) return setLocalError('Escolha a fatura do cartão.')
+      return onSubmit(
+        { type: 'purchase', billId, input: { description: base.description, amount: parsedAmount, purchaseDate: null, installments: repeat === 'installments' ? parcelCount : 1, categoryId } },
+        keepOpen,
+      )
+    }
+    if (!effectiveGroupId) return setLocalError('Escolha um grupo.')
+    const common = { ...base, groupId: effectiveGroupId, dueDay: day }
+    if (!editing && repeat === 'monthly')
+      return onSubmit({ type: 'recurrence', input: { ...common, amount: parsedAmount, months: limited ? monthCount : null } }, keepOpen)
+    if (!editing && repeat === 'installments')
+      return onSubmit({ type: 'plan', input: { ...common, installmentAmount: parsedAmount, totalInstallments: parcelCount } }, keepOpen)
+    onSubmit({ type: 'entry', input: { ...common, amount: parsedAmount }, paid, scope: linked ? scope : 'this' }, keepOpen)
+  }
+
+  const text = preview()
+
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form id={formId} onSubmit={handleSubmit} className="space-y-4">
       {(localError || error) && <Alert>{localError ?? error}</Alert>}
 
+      {series}
+
+      {!editing && (
+        <Segmented
+          label="Tipo de lançamento"
+          value={kind}
+          onChange={(k) => {
+            setKind(k)
+            if (k === 'card' && repeat === 'monthly') setRepeat('once')
+          }}
+          options={[
+            ['expense', 'Despesa'],
+            ['income', 'Entrada'],
+            ['card', 'Compra no cartão'],
+          ]}
+        />
+      )}
+
       <div>
-        <label htmlFor="entry-group" className="mb-1 block text-sm font-medium text-slate-700">
-          Grupo
+        <label htmlFor={`${formId}-amount`} className="mb-1 block text-sm font-medium text-slate-700">
+          {repeat === 'installments' ? 'Valor de cada parcela' : 'Valor'}
         </label>
-        <select
-          id="entry-group"
-          value={groupId}
-          onChange={(e) => setGroupId(Number(e.target.value))}
-          className="block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base"
-        >
-          {activeGroups.map((g) => (
-            <option key={g.id} value={g.id}>
-              {g.name} {g.kind === 'Income' ? '(entrada)' : ''}
-            </option>
+        <div className="flex items-baseline gap-2 rounded-xl border border-slate-300 px-3 py-2 focus-within:border-brand-600 focus-within:ring-2 focus-within:ring-brand-600/30">
+          <span className="text-lg font-semibold text-slate-400">R$</span>
+          <input
+            id={`${formId}-amount`}
+            inputMode="decimal"
+            autoComplete="off"
+            autoFocus={!editing}
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            placeholder="0,00"
+            className="w-full min-w-0 bg-transparent text-3xl font-bold tracking-tight text-slate-900 tabular-nums outline-none placeholder:text-slate-300"
+          />
+        </div>
+      </div>
+
+      <div>
+        <label htmlFor={`${formId}-desc`} className="mb-1 block text-sm font-medium text-slate-700">
+          Descrição
+        </label>
+        <input
+          id={`${formId}-desc`}
+          required
+          maxLength={120}
+          list={`${formId}-suggestions`}
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          placeholder={isCard ? 'Ex.: Mercado' : kind === 'income' ? 'Ex.: Salário' : 'Ex.: Aluguel'}
+          className={inputClass}
+        />
+        <datalist id={`${formId}-suggestions`}>
+          {suggestions.map((s) => (
+            <option key={s} value={s} />
           ))}
-        </select>
+        </datalist>
       </div>
 
-      <TextField label="Descrição" required maxLength={120} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Ex.: Aluguel" />
+      {isCard ? (
+        bills.length === 0 ? (
+          <p className="rounded-lg bg-amber-50 px-3 py-2.5 text-sm text-amber-900">Nenhuma fatura de cartão neste mês. Cadastre um cartão em “Cartões”.</p>
+        ) : (
+          <Chips label="Fatura">
+            {bills.map((b) => (
+              <Chip key={b.id} selected={b.id === billId} onClick={() => setBillId(b.id)}>
+                {b.description}
+              </Chip>
+            ))}
+          </Chips>
+        )
+      ) : (
+        <Chips label="Grupo">
+          {kindGroups.map((g) => (
+            <Chip key={g.id} selected={g.id === effectiveGroupId} onClick={() => setGroupId(g.id)}>
+              {g.name}
+            </Chip>
+          ))}
+          {onCreateGroup && (
+            <NewItemChip
+              label="+ Novo grupo"
+              inputLabel={`Nome do novo grupo de ${kind === 'income' ? 'entradas' : 'despesas'}`}
+              placeholder={kind === 'income' ? 'Ex.: Aluguéis recebidos' : 'Ex.: Moradia'}
+              onCreate={async (name) => {
+                const created = await onCreateGroup(name, entryKind)
+                setCreatedGroups((list) => [...list, created])
+                setGroupId(created.id)
+              }}
+            />
+          )}
+        </Chips>
+      )}
 
-      <div className="grid grid-cols-2 gap-3">
-        <TextField label="Valor (R$)" required inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" />
-        <TextField label="Vence dia" type="number" min={1} max={31} inputMode="numeric" value={dueDay} onChange={(e) => setDueDay(e.target.value)} placeholder="opcional" />
+      {kind !== 'income' && (categories.length > 0 || onCreateCategory) && (
+        <Chips label="Categoria (opcional)">
+          <Chip selected={categoryId === null} onClick={() => setCategoryId(null)}>
+            Sem categoria
+          </Chip>
+          {categories.map((c) => (
+            <Chip key={c.id} selected={c.id === categoryId} onClick={() => setCategoryId(c.id)}>
+              {c.name}
+            </Chip>
+          ))}
+          {onCreateCategory && (
+            <NewItemChip
+              label="+ Nova categoria"
+              inputLabel="Nome da nova categoria"
+              placeholder="Ex.: Saúde"
+              onCreate={async (name) => {
+                const created = await onCreateCategory(name)
+                setCreatedCategories((list) => [...list, created])
+                setCategoryId(created.id)
+              }}
+            />
+          )}
+        </Chips>
+      )}
+
+      <div className="grid gap-3 [&>div:first-child:not(:only-child)]:w-32">
+        {!isCard && (
+          <div>
+            <label htmlFor={`${formId}-due`} className="mb-1 block text-sm font-medium text-slate-700">
+              {kind === 'income' ? 'Entra dia' : 'Vence dia'}
+            </label>
+            <input
+              id={`${formId}-due`}
+              type="number"
+              min={1}
+              max={31}
+              inputMode="numeric"
+              value={dueDay}
+              onChange={(e) => setDueDay(e.target.value)}
+              placeholder="—"
+              className={inputClass}
+            />
+          </div>
+        )}
+        {!editing && (
+          <div className="min-w-0">
+            <span className="mb-1 block text-sm font-medium text-slate-700">Repetição</span>
+            <Segmented
+              label="Repetição"
+              value={repeat}
+              onChange={setRepeat}
+              options={isCard ? [['once', 'À vista'], ['installments', 'Parcelado']] : [['once', 'Só este mês'], ['monthly', 'Fixo'], ['installments', 'Parcelado']]}
+            />
+          </div>
+        )}
       </div>
 
-      <TextField label="Observação" maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="opcional" />
+      {!editing && repeat === 'monthly' && !isCard && (
+        <div className="space-y-2">
+          <span className="block text-sm font-medium text-slate-700">Até quando</span>
+          <Segmented
+            label="Até quando"
+            value={limited ? 'limited' : 'forever'}
+            onChange={(v) => setLimited(v === 'limited')}
+            options={[
+              ['forever', 'Até eu encerrar'],
+              ['limited', 'Por alguns meses'],
+            ]}
+          />
+          {limited && (
+            <div className="flex items-center gap-2">
+              <label htmlFor={`${formId}-months`} className="text-sm text-slate-700">
+                Repetir por
+              </label>
+              <input
+                id={`${formId}-months`}
+                type="number"
+                min={1}
+                max={480}
+                inputMode="numeric"
+                value={monthsText}
+                onChange={(e) => setMonthsText(e.target.value)}
+                className={inputClass.replace('w-full', 'w-20')}
+              />
+              <span className="text-sm text-slate-700">{monthCount === 1 ? 'mês' : 'meses'}</span>
+            </div>
+          )}
+        </div>
+      )}
 
-      {!entry && (
-        <label className="flex items-center gap-3 text-sm">
-          <input type="checkbox" checked={paid} onChange={(e) => setPaid(e.target.checked)} className="size-5 accent-brand-700" />
-          Já está pago / recebido
+      {!editing && repeat === 'installments' && (
+        <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-end gap-3">
+          <div>
+            <label htmlFor={`${formId}-parcels`} className="mb-1 block text-sm font-medium text-slate-700">
+              Parcelas
+            </label>
+            <input
+              id={`${formId}-parcels`}
+              type="number"
+              min={2}
+              max={480}
+              inputMode="numeric"
+              value={parcels}
+              onChange={(e) => setParcels(e.target.value)}
+              className={inputClass}
+            />
+          </div>
+          <p className="pb-2 text-xs text-slate-500">{isCard ? 'As próximas parcelas entram nas faturas dos meses seguintes.' : 'As próximas parcelas entram nos meses seguintes.'}</p>
+        </div>
+      )}
+
+      {text && <p className="rounded-lg bg-slate-50 px-3 py-2.5 text-sm text-slate-600">{text}</p>}
+
+      {linked && (
+        <div className="space-y-2 rounded-xl bg-sky-50 p-3">
+          <p className="text-sm font-medium text-sky-950">Este lançamento é um {linked}. Aplicar a mudança em:</p>
+          <Segmented
+            label="Aplicar a mudança em"
+            value={scope}
+            onChange={setScope}
+            options={[
+              ['this', 'Só este mês'],
+              ['following', 'Este e os próximos'],
+            ]}
+          />
+          <p className="text-xs text-sky-900">
+            {scope === 'this'
+              ? `Muda só ${monthLabel(year, month).toLowerCase()}. Os outros meses continuam como estão.`
+              : `Muda ${monthLabel(year, month).toLowerCase()} e o ${linked} daqui em diante. Meses anteriores e o que já foi pago não mudam.`}
+          </p>
+        </div>
+      )}
+
+      {!isCard && (
+        <div>
+          <label htmlFor={`${formId}-notes`} className="mb-1 block text-sm font-medium text-slate-700">
+            Observação <span className="font-normal text-slate-400">(opcional)</span>
+          </label>
+          <input id={`${formId}-notes`} maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputClass} />
+        </div>
+      )}
+
+      {allowsPaid && (
+        <label className="flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-xl bg-slate-50 px-3.5 text-sm font-medium text-slate-800">
+          {kind === 'income' ? 'Já recebi' : 'Já está pago'}
+          <input type="checkbox" role="switch" checked={paid} onChange={(e) => setPaid(e.target.checked)} className="peer sr-only" />
+          <span
+            aria-hidden="true"
+            className="relative h-6 w-10 shrink-0 rounded-full bg-slate-300 transition-colors peer-checked:bg-emerald-600 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand-600 after:absolute after:top-0.5 after:left-0.5 after:size-5 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-4"
+          />
         </label>
       )}
 
-      <Button type="submit" loading={submitting} className="w-full">
-        {entry ? 'Salvar alterações' : 'Adicionar lançamento'}
-      </Button>
-      {entry && onDelete && (
-        <Button type="button" variant="ghost" loading={deleting} onClick={onDelete} className="w-full text-red-700 hover:bg-red-50">
-          Excluir lançamento
-        </Button>
+      {editing && onDelete && (
+        <button
+          type="button"
+          onClick={onDelete}
+          disabled={deleting}
+          className="min-h-11 w-full rounded-lg text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60"
+        >
+          {deleting ? 'Excluindo…' : 'Excluir lançamento'}
+        </button>
       )}
     </form>
+  )
+}
+
+/** "+ Novo grupo" / "+ Nova categoria": abre um campo na própria lista; Enter cria sem enviar o lançamento. */
+function NewItemChip({ label, inputLabel, placeholder, onCreate }: { label: string; inputLabel: string; placeholder: string; onCreate: (name: string) => Promise<void> }) {
+  const [open, setOpen] = useState(false)
+  const [name, setName] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const inputId = useId()
+
+  async function create() {
+    if (!name.trim()) return
+    setSaving(true)
+    setError(null)
+    try {
+      await onCreate(name.trim())
+      setName('')
+      setOpen(false)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Não foi possível criar.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (!open)
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="min-h-9 rounded-full border border-dashed border-brand-600/50 px-3 text-sm font-medium text-brand-700 hover:bg-brand-50"
+      >
+        {label}
+      </button>
+    )
+
+  return (
+    <div className="flex w-full flex-col gap-1.5">
+      <div className="flex w-full items-center gap-2">
+        <label className="sr-only" htmlFor={inputId}>
+          {inputLabel}
+        </label>
+        <input
+          id={inputId}
+          autoFocus
+          maxLength={60}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              void create()
+            }
+            if (e.key === 'Escape') {
+              e.preventDefault()
+              setOpen(false)
+            }
+          }}
+          placeholder={placeholder}
+          className="min-h-9 min-w-0 flex-1 rounded-lg border border-slate-300 px-3 text-base focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 focus:outline-none sm:text-sm"
+        />
+        <button
+          type="button"
+          onClick={() => void create()}
+          disabled={saving}
+          className="min-h-9 shrink-0 rounded-lg bg-brand-700 px-3 text-sm font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
+        >
+          {saving ? '…' : 'Criar'}
+        </button>
+        <button type="button" onClick={() => setOpen(false)} className="min-h-9 shrink-0 rounded-lg px-2 text-sm text-slate-600 hover:bg-slate-100">
+          Cancelar
+        </button>
+      </div>
+      {error && <p className="text-xs font-medium text-red-700">{error}</p>}
+    </div>
   )
 }

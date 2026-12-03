@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { EntryInput, MonthNoteInput, PurchaseInput } from '@/models/month'
+import type { EntryInput, EntryKind, MonthNoteInput, PurchaseInput } from '@/models/month'
 import { monthService } from '@/services/monthService'
 
 export const monthQueryKey = (workspaceId: number, year: number, month: number) =>
@@ -18,6 +18,20 @@ export function useMonth(workspaceId: number, year: number, month: number) {
     queryKey: monthQueryKey(workspaceId, year, month),
     queryFn: () => monthService.get(workspaceId, year, month),
   })
+}
+
+/** Cadastro de grupos. Mudam a tela de todos os meses, então recarregam tudo do espaço. */
+export function useGroupActions(workspaceId: number) {
+  const queryClient = useQueryClient()
+  const onSuccess = () => queryClient.invalidateQueries({ queryKey: ['workspaces', workspaceId] })
+  return {
+    create: useMutation({ mutationFn: (input: { name: string; kind: EntryKind }) => monthService.createGroup(workspaceId, input), onSuccess }),
+    update: useMutation({
+      mutationFn: ({ groupId, input }: { groupId: number; input: { name: string; active: boolean } }) => monthService.updateGroup(workspaceId, groupId, input),
+      onSuccess,
+    }),
+    reorder: useMutation({ mutationFn: (groupIds: number[]) => monthService.reorderGroups(workspaceId, groupIds), onSuccess }),
+  }
 }
 
 /** Todas as ações do mês; cada uma recarrega o mês (lançamentos + resumo) ao terminar. */

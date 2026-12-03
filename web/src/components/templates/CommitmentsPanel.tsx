@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Dialog } from '@/components/ui/Dialog'
 import { useGroups } from '@/hooks/useMonth'
+import { useCategories } from '@/hooks/useCategories'
 import { useInstallmentPlans, useRecurrences, useTemplateActions } from '@/hooks/useTemplates'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { formatCurrency, monthLabel } from '@/lib/format'
@@ -26,10 +27,12 @@ const dialogTitles = {
   'end-plan': () => 'Encerrar parcelamento',
 }
 
-export function TemplatesPage() {
+/** Lista completa de fixos mensais e parcelamentos, com criar, editar e encerrar. Abre numa gaveta a partir do Início. */
+export function CommitmentsPanel() {
   const { active } = useWorkspace()
   const canEdit = active.role !== 'Viewer'
   const { data: groups = [] } = useGroups(active.id)
+  const { data: categories = [] } = useCategories(active.id)
   const recurrences = useRecurrences(active.id)
   const plans = useInstallmentPlans(active.id)
   const actions = useTemplateActions(active.id)
@@ -59,11 +62,8 @@ export function TemplatesPage() {
   const remainingDebt = runningPlans.filter((p) => p.kind === 'Expense').reduce((s, p) => s + p.remainingAmount, 0)
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Fixos e parcelas</h1>
-        <p className="text-sm text-slate-600">Entram sozinhos em cada mês que você abrir.</p>
-      </div>
+    <div className="space-y-5">
+      <p className="text-sm text-slate-600">Entram sozinhos em cada mês que você abrir. Para mudar só um mês, edite o lançamento dentro dele.</p>
 
       <Card
         title="Fixos mensais"
@@ -132,6 +132,7 @@ export function TemplatesPage() {
         {dialog?.kind === 'recurrence' && (
           <RecurrenceForm
             groups={groups}
+            categories={categories}
             recurrence={dialog.item}
             onEnd={dialog.item?.active ? () => openDialog({ kind: 'end-recurrence', item: dialog.item! }) : undefined}
             submitting={mutation.isPending}
@@ -146,6 +147,7 @@ export function TemplatesPage() {
         {dialog?.kind === 'plan' && (
           <InstallmentForm
             groups={groups}
+            categories={categories}
             plan={dialog.item}
             onEnd={dialog.item && !dialog.item.finished && !dialog.item.endedEarly ? () => openDialog({ kind: 'end-plan', item: dialog.item! }) : undefined}
             submitting={mutation.isPending}

@@ -1,70 +1,143 @@
+import type { ComponentType, SVGProps } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
+import { CalendarIcon, HomeIcon, LogoutIcon, SettingsIcon } from '@/components/ui/icons'
 import { useAuth } from '@/hooks/useAuth'
 import { WorkspaceProvider } from '@/contexts/WorkspaceProvider'
 import { useWorkspace } from '@/hooks/useWorkspace'
+import { workspaceRoleLabel } from '@/models/workspace'
 
-// No celular o menu cabe inteiro na largura (sem rolar de lado): por isso o rótulo curto.
-const navItems = [
-  { to: '/', label: 'Início', short: 'Início', match: '/', exact: true },
-  { to: '/mes', label: 'Mês', short: 'Mês', match: '/mes' },
-  { to: '/fixos', label: 'Fixos e parcelas', short: 'Fixos', match: '/fixos' },
-  { to: '/cartoes', label: 'Cartões', short: 'Cartões', match: '/cartoes' },
-  { to: '/espacos', label: 'Espaços', short: 'Espaços', match: '/espacos' },
+interface NavItem {
+  to: string
+  label: string
+  /** Rótulo da barra inferior do celular. */
+  short: string
+  match: string
+  exact?: boolean
+  icon: ComponentType<SVGProps<SVGSVGElement>>
+}
+
+const navItems: NavItem[] = [
+  { to: '/', label: 'Início', short: 'Início', match: '/', exact: true, icon: HomeIcon },
+  { to: '/mes', label: 'Mês', short: 'Mês', match: '/mes', icon: CalendarIcon },
+  { to: '/configuracoes', label: 'Configurações', short: 'Configurações', match: '/configuracoes', icon: SettingsIcon },
 ]
 
-function Header() {
-  const { signOut } = useAuth()
-  const { me, workspaces, active, setActiveId } = useWorkspace()
+function useIsActive() {
   const { pathname } = useLocation()
+  return (item: NavItem) => (item.exact ? pathname === item.match : pathname.startsWith(item.match))
+}
+
+function WorkspaceSwitcher({ id, className = '' }: { id: string; className?: string }) {
+  const { workspaces, active, setActiveId } = useWorkspace()
+  return (
+    <>
+      <label className="sr-only" htmlFor={id}>
+        Espaço ativo
+      </label>
+      <select
+        id={id}
+        value={active.id}
+        onChange={(e) => setActiveId(Number(e.target.value))}
+        className={`min-h-10 min-w-0 truncate rounded-lg border border-slate-300 bg-white px-2.5 text-sm font-medium text-slate-900 ${className}`}
+      >
+        {workspaces.map((w) => (
+          <option key={w.id} value={w.id}>
+            {w.name}
+          </option>
+        ))}
+      </select>
+    </>
+  )
+}
+
+/** Desktop: menu fixo à esquerda, com o espaço ativo no topo e a conta embaixo. */
+function Sidebar() {
+  const { signOut } = useAuth()
+  const { me, active } = useWorkspace()
+  const isActive = useIsActive()
+  const initial = me.displayName.trim().charAt(0).toUpperCase() || '?'
 
   return (
-    <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/95 backdrop-blur">
-      <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3">
-        <span className="text-lg font-bold tracking-tight text-brand-700">Monetra</span>
+    <aside className="fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r border-slate-200 bg-white px-3 py-5 lg:flex">
+      <span className="px-3 text-xl font-bold tracking-tight text-brand-700">Monetra</span>
 
-        <label className="sr-only" htmlFor="workspace-switcher">
-          Espaço ativo
-        </label>
-        <select
-          id="workspace-switcher"
-          value={active.id}
-          onChange={(e) => setActiveId(Number(e.target.value))}
-          className="min-h-10 min-w-0 flex-1 truncate rounded-lg border border-slate-300 bg-white px-2 text-sm sm:max-w-56 sm:flex-none"
-        >
-          {workspaces.map((w) => (
-            <option key={w.id} value={w.id}>
-              {w.name}
-            </option>
-          ))}
-        </select>
-
-        <div className="ml-auto flex items-center gap-2">
-          <span className="hidden text-sm text-slate-600 sm:inline">{me.displayName}</span>
-          <button onClick={signOut} className="min-h-10 rounded-lg px-3 text-sm text-slate-700 hover:bg-slate-100">
-            Sair
-          </button>
-        </div>
+      <div className="mt-5 px-1">
+        <WorkspaceSwitcher id="workspace-switcher-side" className="w-full" />
+        <p className="mt-1 px-1.5 text-xs text-slate-500">Você é {workspaceRoleLabel[active.role].toLowerCase()}</p>
       </div>
 
-      <nav className="mx-auto flex max-w-5xl px-2 sm:gap-1 sm:px-4" aria-label="Principal">
+      <nav className="mt-5 flex flex-col gap-0.5" aria-label="Principal">
         {navItems.map((item) => {
-          const isActive = item.exact ? pathname === item.match : pathname.startsWith(item.match)
+          const on = isActive(item)
+          const Icon = item.icon
           return (
             <Link
               key={item.to}
               to={item.to}
-              aria-current={isActive ? 'page' : undefined}
-              className={`flex-1 whitespace-nowrap border-b-2 px-1 py-2.5 text-center text-[13px] font-medium sm:flex-none sm:px-3 sm:py-2 sm:text-sm ${
-                isActive ? 'border-brand-700 text-brand-800' : 'border-transparent text-slate-600 hover:text-slate-900'
+              aria-current={on ? 'page' : undefined}
+              className={`flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors ${
+                on ? 'bg-brand-50 text-brand-800' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
               }`}
             >
-              <span className="sm:hidden">{item.short}</span>
-              <span className="hidden sm:inline">{item.label}</span>
+              <Icon className={`size-[18px] shrink-0 ${on ? 'text-brand-700' : 'text-slate-400'}`} />
+              {item.label}
             </Link>
           )
         })}
       </nav>
+
+      <div className="mt-auto flex items-center gap-2.5 border-t border-slate-100 px-2 pt-4">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-100 text-sm font-bold text-brand-800" aria-hidden="true">
+          {initial}
+        </span>
+        <span className="min-w-0 flex-1 truncate text-sm text-slate-700">{me.displayName}</span>
+        <button onClick={signOut} aria-label="Sair" title="Sair" className="flex size-9 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900">
+          <LogoutIcon className="size-[18px]" />
+        </button>
+      </div>
+    </aside>
+  )
+}
+
+/** Celular e tablet: cabeçalho enxuto em cima e navegação na barra de baixo, ao alcance do polegar. */
+function MobileHeader() {
+  const { signOut } = useAuth()
+  return (
+    <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/95 backdrop-blur lg:hidden">
+      <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2.5">
+        <span className="text-lg font-bold tracking-tight text-brand-700">Monetra</span>
+        <WorkspaceSwitcher id="workspace-switcher-top" className="flex-1 sm:max-w-56 sm:flex-none" />
+        <button onClick={signOut} className="ml-auto min-h-10 shrink-0 rounded-lg px-3 text-sm text-slate-700 hover:bg-slate-100">
+          Sair
+        </button>
+      </div>
     </header>
+  )
+}
+
+function BottomNav() {
+  const isActive = useIsActive()
+  return (
+    <nav
+      aria-label="Principal"
+      className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-3 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom,0px)] backdrop-blur lg:hidden"
+    >
+      {navItems.map((item) => {
+        const on = isActive(item)
+        const Icon = item.icon
+        return (
+          <Link
+            key={item.to}
+            to={item.to}
+            aria-current={on ? 'page' : undefined}
+            className={`flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${on ? 'text-brand-700' : 'text-slate-500'}`}
+          >
+            <Icon className="size-5" />
+            {item.short}
+          </Link>
+        )
+      })}
+    </nav>
   )
 }
 
@@ -72,10 +145,14 @@ export function AppLayout() {
   return (
     <WorkspaceProvider>
       <div className="min-h-full">
-        <Header />
-        <main className="mx-auto max-w-5xl px-4 py-6">
-          <Outlet />
-        </main>
+        <Sidebar />
+        <div className="lg:pl-60">
+          <MobileHeader />
+          <main className="mx-auto max-w-6xl px-4 pt-5 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] sm:pt-6 lg:px-8 lg:pb-10">
+            <Outlet />
+          </main>
+        </div>
+        <BottomNav />
       </div>
     </WorkspaceProvider>
   )

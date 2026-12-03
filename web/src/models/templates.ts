@@ -14,6 +14,7 @@ export interface Recurrence {
   endYear: number | null
   endMonth: number | null
   active: boolean
+  categoryId: number | null
 }
 
 export interface InstallmentPlan {
@@ -38,6 +39,7 @@ export interface InstallmentPlan {
   finished: boolean
   cardId: number | null
   cardName: string | null
+  categoryId: number | null
 }
 
 export interface TemplateData {
@@ -46,4 +48,5 @@ export interface TemplateData {
   amount: number
   dueDay: number | null
   notes: string | null
+  categoryId: number | null
 }

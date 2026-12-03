@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Tooltip, XAxis, YAxis } from 'recharts'
 import { useInstallmentOutlook } from '@/hooks/useDashboard'
+import { useRecurrences } from '@/hooks/useTemplates'
 import { useElementSize } from '@/hooks/useElementSize'
 import { formatAxisAmount, formatCurrency, monthLabel, shortMonthLabel } from '@/lib/format'
 import { ChartTooltip } from './ChartTooltip'
@@ -11,9 +12,15 @@ import { Panel } from './Panel'
 const EXPENSE = 'var(--color-viz-expense)'
 const VISIBLE_ITEMS = 4
 
-/** Saldo devedor das parcelas: quanto falta, até quando, e quanto cai em cada mês daqui para frente. */
-export function InstallmentOutlook({ workspaceId }: { workspaceId: number }) {
+/**
+ * Compromissos que se repetem: quanto vai em fixos todo mês e o saldo devedor das parcelas (quanto falta,
+ * até quando e quanto cai em cada mês). "Gerenciar" abre a lista completa para criar, editar e encerrar.
+ */
+export function InstallmentOutlook({ workspaceId, onManage }: { workspaceId: number; onManage: () => void }) {
   const { data, isLoading } = useInstallmentOutlook(workspaceId)
+  const recurrences = useRecurrences(workspaceId)
+  const fixedActive = recurrences.data?.filter((r) => r.active && r.kind === 'Expense') ?? []
+  const monthlyFixed = fixedActive.reduce((sum, r) => sum + r.amount, 0)
   const [chartRef, chart] = useElementSize<HTMLDivElement>()
   const [showAll, setShowAll] = useState(false)
 
@@ -25,19 +32,33 @@ export function InstallmentOutlook({ workspaceId }: { workspaceId: number }) {
   const imported = data.items.some((i) => i.fromNotes)
 
   return (
-    <Panel title="Parcelas a pagar" description="Do mês atual em diante.">
-      {data.items.length === 0 ? (
-        <p className="text-sm text-slate-500">Nenhuma parcela em aberto daqui para frente.</p>
-      ) : (
+    <Panel
+      title="Fixos e parcelas"
+      description="Do mês atual em diante."
+      actions={
+        <button onClick={onManage} className="min-h-11 rounded-lg px-2 text-sm font-semibold text-brand-700 hover:bg-brand-50">
+          Gerenciar
+        </button>
+      }
+    >
+      <dl className="grid grid-cols-2 gap-4">
+        <Figure
+          label="Fixos por mês"
+          value={formatCurrency(monthlyFixed)}
+          hint={fixedActive.length === 1 ? '1 despesa fixa' : `${fixedActive.length} despesas fixas`}
+        />
+        <Figure
+          label="Parcelas a pagar"
+          value={formatCurrency(data.totalRemaining)}
+          hint={data.endYear && data.endMonth ? `até ${monthLabel(data.endYear, data.endMonth).toLowerCase()}` : 'nenhuma em aberto'}
+        />
+      </dl>
+
+      {data.items.length > 0 && (
         <>
-          <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-            <Figure label="Falta pagar" value={formatCurrency(data.totalRemaining)} />
-            <Figure label="Termina em" value={data.endYear && data.endMonth ? monthLabel(data.endYear, data.endMonth) : '—'} />
-            <Figure label="Neste mês" value={formatCurrency(data.currentMonthAmount)} />
-          </dl>
 
           <h3 className="mt-5 mb-2 text-sm font-semibold text-slate-700">
-            Quanto cai em cada mês <span className="font-normal text-slate-400">em R$</span>
+            Parcelas em cada mês <span className="font-normal text-slate-400">· {formatCurrency(data.currentMonthAmount)} neste mês</span>
           </h3>
           <div ref={chartRef} className="h-40 w-full min-w-0 overflow-hidden" role="img" aria-label="Gráfico do valor das parcelas em cada mês até a última">
             {chart.width > 0 && (

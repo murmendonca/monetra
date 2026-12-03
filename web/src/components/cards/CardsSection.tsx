@@ -9,7 +9,8 @@ import { useGroups } from '@/hooks/useMonth'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import type { Card } from '@/models/card'
 
-export function CardsPage() {
+/** Cadastro dos cartões (fica em Configurações). A fatura de cada mês é lançada e detalhada dentro do mês. */
+export function CardsSection() {
   const { active } = useWorkspace()
   const canEdit = active.role !== 'Viewer'
   const { data: groups = [] } = useGroups(active.id)
@@ -25,13 +26,9 @@ export function CardsPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Cartões</h1>
-        <p className="text-sm text-slate-600">Cada cartão ativo ganha uma fatura em todo mês aberto. Informe o total ou detalhe as compras.</p>
-      </div>
-
-      <Panel title="Seus cartões" actions={canEdit && <Button variant="secondary" onClick={() => open()}>+ Novo</Button>}>
+    <>
+      <Panel title="Cartões" actions={canEdit && <Button variant="secondary" onClick={() => open()}>+ Novo</Button>}>
+        <p className="-mt-2 mb-2 text-sm text-slate-600">Cada cartão ativo ganha uma fatura em todo mês aberto. Informe o total ou detalhe as compras lá no mês.</p>
         {isLoading && <p className="text-sm text-slate-500">Carregando…</p>}
         {error && <Alert>{error.message}</Alert>}
         {cards?.length === 0 && <p className="text-sm text-slate-500">Nenhum cartão cadastrado.</p>}
@@ -76,6 +73,6 @@ export function CardsPage() {
           }
         />
       </Dialog>
-    </div>
+    </>
   )
 }

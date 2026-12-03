@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from 'react'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
+import { CategorySelect } from '@/components/ui/CategorySelect'
 import { SelectField } from '@/components/ui/SelectField'
 import { TextField } from '@/components/ui/TextField'
 import { currentMonth, formatAmountInput, parseCurrency } from '@/lib/format'
 import { fromMonthInput, toMonthInput } from '@/lib/monthInput'
-import type { Group } from '@/models/month'
+import type { Category, Group } from '@/models/month'
 import type { Recurrence, TemplateData } from '@/models/templates'
 
 export interface RecurrenceFormValues extends TemplateData {
@@ -16,6 +17,7 @@ export interface RecurrenceFormValues extends TemplateData {
 
 interface Props {
   groups: Group[]
+  categories: Category[]
   recurrence?: Recurrence
   submitting: boolean
   error?: string
@@ -23,7 +25,7 @@ interface Props {
   onSubmit: (values: RecurrenceFormValues) => void
 }
 
-export function RecurrenceForm({ groups, recurrence, submitting, error, onSubmit, onEnd }: Props) {
+export function RecurrenceForm({ groups, categories, recurrence, submitting, error, onSubmit, onEnd }: Props) {
   const now = currentMonth()
   const activeGroups = groups.filter((g) => g.active || g.id === recurrence?.groupId)
   const [groupId, setGroupId] = useState(recurrence?.groupId ?? activeGroups.find((g) => g.kind === 'Expense')?.id ?? 0)
@@ -31,6 +33,7 @@ export function RecurrenceForm({ groups, recurrence, submitting, error, onSubmit
   const [amount, setAmount] = useState(recurrence ? formatAmountInput(recurrence.amount) : '')
   const [dueDay, setDueDay] = useState(recurrence?.dueDay?.toString() ?? '')
   const [notes, setNotes] = useState(recurrence?.notes ?? '')
+  const [categoryId, setCategoryId] = useState<number | null>(recurrence?.categoryId ?? null)
   const [start, setStart] = useState(toMonthInput(recurrence?.startYear ?? now.year, recurrence?.startMonth ?? now.month))
   const [applyToPending, setApplyToPending] = useState(true)
   const [localError, setLocalError] = useState<string | null>(null)
@@ -48,6 +51,7 @@ export function RecurrenceForm({ groups, recurrence, submitting, error, onSubmit
       amount: parsed,
       dueDay: dueDay ? Number(dueDay) : null,
       notes: notes.trim() || null,
+      categoryId,
       startYear: startMonth.year,
       startMonth: startMonth.month,
       applyToPendingEntries: applyToPending,
@@ -64,6 +68,7 @@ export function RecurrenceForm({ groups, recurrence, submitting, error, onSubmit
           </option>
         ))}
       </SelectField>
+      <CategorySelect categories={categories} value={categoryId} onChange={setCategoryId} />
       <TextField label="Descrição" required maxLength={120} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Ex.: Aluguel" />
       <div className="grid grid-cols-2 gap-3">
         <TextField label="Valor mensal (R$)" required inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" />

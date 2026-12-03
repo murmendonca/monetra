@@ -4,10 +4,8 @@ import { RedirectIfAuthenticated, RequireAuth } from '@/guards/RequireAuth'
 import { LoginPage } from '@/pages/auth/LoginPage'
 import { SignUpPage } from '@/pages/auth/SignUpPage'
 import { CurrentMonthRedirect, MonthPage } from '@/pages/month/MonthPage'
-import { CardsPage } from '@/pages/cards/CardsPage'
 import { DashboardPage } from '@/pages/dashboard/DashboardPage'
 import { InvitePage } from '@/pages/invite/InvitePage'
-import { TemplatesPage } from '@/pages/templates/TemplatesPage'
 import { WorkspacesPage } from '@/pages/workspaces/WorkspacesPage'
 
 export default function App() {
@@ -25,9 +23,11 @@ export default function App() {
           <Route index element={<DashboardPage />} />
           <Route path="/mes" element={<CurrentMonthRedirect />} />
           <Route path="/mes/:year/:month" element={<MonthPage />} />
-          <Route path="/fixos" element={<TemplatesPage />} />
-          <Route path="/cartoes" element={<CardsPage />} />
-          <Route path="/espacos" element={<WorkspacesPage />} />
+          {/* Endereços antigos: fixos e parcelas abrem no Início; cartões ficam em Configurações. */}
+          <Route path="/fixos" element={<Navigate to="/?fixos=1" replace />} />
+          <Route path="/cartoes" element={<Navigate to="/configuracoes#cartoes" replace />} />
+          <Route path="/configuracoes" element={<WorkspacesPage />} />
+          <Route path="/espacos" element={<Navigate to="/configuracoes" replace />} />
         </Route>
       </Route>
 

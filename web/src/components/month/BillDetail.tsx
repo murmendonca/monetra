@@ -5,18 +5,22 @@ import { TextField } from '@/components/ui/TextField'
 import { CloseIcon } from '@/components/ui/icons'
 import type { MonthActions } from '@/hooks/useMonth'
 import { formatAmountInput, formatCurrency, formatDate, parseCurrency } from '@/lib/format'
-import type { Entry } from '@/models/month'
+import type { Category, Entry } from '@/models/month'
+import { CategorySelect } from '@/components/ui/CategorySelect'
 
 interface Props {
   bill: Entry
+  categories: Category[]
   readOnly: boolean
   actions: MonthActions
   onDelete: () => void
 }
 
 /** Fatura do cartão: total informado manualmente ou detalhado por compras. */
-export function BillDetail({ bill, readOnly, actions, onDelete }: Props) {
+export function BillDetail({ bill, categories, readOnly, actions, onDelete }: Props) {
+  const categoryName = new Map(categories.map((c) => [c.id, c.name]))
   const detailed = bill.purchases.length > 0
+  const purchasesTotal = bill.purchases.reduce((sum, p) => sum + p.amount, 0)
 
   return (
     <div className="space-y-5">
@@ -24,10 +28,29 @@ export function BillDetail({ bill, readOnly, actions, onDelete }: Props) {
         <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Total da fatura</p>
         <p className="text-2xl font-bold tabular-nums">{formatCurrency(bill.amount)}</p>
         {detailed && bill.declaredAmount !== null && (
-          <p className="text-sm text-slate-600">
-            Informado: {formatCurrency(bill.declaredAmount)}
-            {bill.undetailedAmount ? ` · faltam ${formatCurrency(bill.undetailedAmount)} detalhar` : ' · tudo detalhado'}
-          </p>
+          <>
+            {/* Quanto da fatura informada já está explicado por compras. */}
+            <div
+              className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200"
+              role="img"
+              aria-label={`${formatCurrency(purchasesTotal)} detalhado de ${formatCurrency(bill.declaredAmount)}`}
+            >
+              <div
+                className={`h-full ${bill.undetailedAmount ? 'bg-brand-600' : 'bg-emerald-500'}`}
+                style={{ width: `${bill.declaredAmount > 0 ? Math.min(100, (purchasesTotal / bill.declaredAmount) * 100) : 100}%` }}
+              />
+            </div>
+            <p className="mt-1.5 flex flex-wrap justify-between gap-x-3 text-sm text-slate-600">
+              <span>
+                {formatCurrency(purchasesTotal)} detalhado de {formatCurrency(bill.declaredAmount)}
+              </span>
+              {bill.undetailedAmount ? (
+                <span className="font-semibold text-amber-800">faltam {formatCurrency(bill.undetailedAmount)}</span>
+              ) : (
+                <span className="font-semibold text-emerald-700">tudo detalhado</span>
+              )}
+            </p>
+          </>
         )}
       </div>
 
@@ -40,7 +63,7 @@ export function BillDetail({ bill, readOnly, actions, onDelete }: Props) {
           {bill.purchases.map((p) => (
             <li key={p.id} className="flex items-center gap-3 py-2">
               <div className="min-w-0 flex-1">
-                <p className="flex items-center gap-1.5 text-sm font-medium">
+                <p className="flex min-w-0 items-center gap-1.5 text-sm font-medium">
                   <span className="truncate">{p.description}</span>
                   {p.installmentNumber && p.installmentTotal && (
                     <span className="shrink-0 rounded bg-indigo-50 px-1.5 text-[11px] font-semibold text-indigo-700 tabular-nums">
@@ -48,7 +71,14 @@ export function BillDetail({ bill, readOnly, actions, onDelete }: Props) {
                     </span>
                   )}
                 </p>
-                {p.purchaseDate && <p className="text-xs text-slate-500">{formatDate(p.purchaseDate)}</p>}
+                {(p.purchaseDate || p.categoryId) && (
+                  <p className="flex items-center gap-1.5 text-xs text-slate-500">
+                    {p.categoryId && categoryName.has(p.categoryId) && (
+                      <span className="rounded bg-teal-50 px-1.5 font-semibold text-teal-800">{categoryName.get(p.categoryId)}</span>
+                    )}
+                    {p.purchaseDate && formatDate(p.purchaseDate)}
+                  </p>
+                )}
               </div>
               <span className="shrink-0 text-sm font-semibold tabular-nums">{formatCurrency(p.amount)}</span>
               {!readOnly && (
@@ -67,7 +97,7 @@ export function BillDetail({ bill, readOnly, actions, onDelete }: Props) {
         {actions.deletePurchase.error && <Alert>{actions.deletePurchase.error.message}</Alert>}
       </section>
 
-      {!readOnly && <AddPurchaseForm bill={bill} actions={actions} />}
+      {!readOnly && <AddPurchaseForm bill={bill} categories={categories} actions={actions} />}
 
       {!readOnly && (
         <Button variant="ghost" loading={actions.deleteEntry.isPending} onClick={onDelete} className="w-full text-red-700 hover:bg-red-50">
@@ -89,7 +119,7 @@ function ManualTotal({ bill, actions }: { bill: Entry; actions: MonthActions }) 
     setError(null)
     actions.updateEntry.mutate({
       entryId: bill.id,
-      input: { groupId: bill.groupId, description: bill.description, amount, dueDay: bill.dueDay, notes: bill.notes },
+      input: { groupId: bill.groupId, description: bill.description, amount, dueDay: bill.dueDay, notes: bill.notes, categoryId: bill.categoryId },
     })
   }
 
@@ -104,7 +134,8 @@ function ManualTotal({ bill, actions }: { bill: Entry; actions: MonthActions }) 
   )
 }
 
-function AddPurchaseForm({ bill, actions }: { bill: Entry; actions: MonthActions }) {
+function AddPurchaseForm({ bill, categories, actions }: { bill: Entry; categories: Category[]; actions: MonthActions }) {
+  const [categoryId, setCategoryId] = useState<number | null>(null)
   const [description, setDescription] = useState('')
   const [amount, setAmount] = useState('')
   const [date, setDate] = useState('')
@@ -118,7 +149,7 @@ function AddPurchaseForm({ bill, actions }: { bill: Entry; actions: MonthActions
     if (parsed === null || parsed <= 0) return setError('Informe um valor maior que zero.')
     setError(null)
     actions.addPurchase.mutate(
-      { entryId: bill.id, input: { description: description.trim(), amount: parsed, purchaseDate: date || null, installments: parcels } },
+      { entryId: bill.id, input: { description: description.trim(), amount: parsed, purchaseDate: date || null, installments: parcels, categoryId } },
       {
         onSuccess: () => {
           setDescription('')
@@ -147,6 +178,7 @@ function AddPurchaseForm({ bill, actions }: { bill: Entry; actions: MonthActions
         <TextField label="Parcelas" type="number" min={1} max={480} inputMode="numeric" value={installments} onChange={(e) => setInstallments(e.target.value)} />
       </div>
       <TextField label="Data da compra" type="date" value={date} onChange={(e) => setDate(e.target.value)} hint="opcional" />
+      <CategorySelect categories={categories} value={categoryId} onChange={setCategoryId} />
       {parcels > 1 && <p className="text-xs text-slate-500">As próximas parcelas entram nas faturas dos meses seguintes.</p>}
       <Button type="submit" variant="secondary" loading={actions.addPurchase.isPending} className="w-full">
         Adicionar compra
