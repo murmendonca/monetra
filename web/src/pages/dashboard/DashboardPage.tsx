@@ -16,9 +16,10 @@ import { useWorkspace } from '@/hooks/useWorkspace'
 import { currentMonth, formatCurrency, monthLabel, shiftMonth } from '@/lib/format'
 import type { Dashboard, Period } from '@/models/dashboard'
 
-type PeriodKey = '6m' | '12m' | 'year' | 'all'
+type PeriodKey = 'month' | '6m' | '12m' | 'year' | 'all'
 
 const periodOptions: { key: PeriodKey; label: string }[] = [
+  { key: 'month', label: 'Este mês' },
   { key: '6m', label: '6 meses' },
   { key: '12m', label: '12 meses' },
   { key: 'year', label: 'Este ano' },
@@ -27,6 +28,7 @@ const periodOptions: { key: PeriodKey; label: string }[] = [
 
 function periodFor(key: PeriodKey, range: Dashboard | undefined): Period {
   const now = currentMonth()
+  if (key === 'month') return { fromYear: now.year, fromMonth: now.month, toYear: now.year, toMonth: now.month }
   if (key === 'year') return { fromYear: now.year, fromMonth: 1, toYear: now.year, toMonth: 12 }
   if (key === 'all' && range?.firstYear && range.firstMonth && range.lastYear && range.lastMonth)
     return { fromYear: range.firstYear, fromMonth: range.firstMonth, toYear: range.lastYear, toMonth: range.lastMonth }
@@ -41,6 +43,7 @@ export function DashboardPage() {
   // "Tudo" precisa saber o primeiro e o último mês do espaço, que vêm na própria resposta.
   const [range, setRange] = useState<Dashboard>()
   const period = periodFor(periodKey, range)
+  const single = period.fromYear === period.toYear && period.fromMonth === period.toMonth
   const { data, isLoading, isFetching, error } = useDashboard(active.id, period)
   // A lista de fixos e parcelas abre numa gaveta; "?fixos=1" na URL (ex.: vindo de /fixos) já abre aberta.
   const [params, setParams] = useSearchParams()
@@ -69,7 +72,7 @@ export function DashboardPage() {
               Análise do período
             </h2>
             <p className="text-sm text-slate-500">
-              {monthLabel(period.fromYear, period.fromMonth)} a {monthLabel(period.toYear, period.toMonth)}
+              {single ? monthLabel(period.fromYear, period.fromMonth) : `${monthLabel(period.fromYear, period.fromMonth)} a ${monthLabel(period.toYear, period.toMonth)}`}
             </p>
           </div>
           <div role="radiogroup" aria-label="Período da análise" className="flex w-full rounded-lg bg-slate-200/70 p-0.5 text-sm sm:w-auto">
@@ -80,7 +83,7 @@ export function DashboardPage() {
                 aria-checked={periodKey === option.key}
                 disabled={option.key === 'all' && !range?.firstYear}
                 onClick={() => setPeriodKey(option.key)}
-                className={`min-h-9 flex-1 whitespace-nowrap rounded-md px-2 font-medium transition-colors disabled:opacity-50 sm:flex-none sm:px-3 ${
+                className={`min-h-9 flex-1 whitespace-nowrap rounded-md px-1.5 font-medium transition-colors disabled:opacity-50 sm:flex-none sm:px-3 ${
                   periodKey === option.key ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -102,15 +105,20 @@ export function DashboardPage() {
             <dl className="grid grid-cols-2 gap-x-4 gap-y-4 rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200 sm:p-5 lg:grid-cols-4">
               <Figure label="Entradas" value={formatCurrency(data.totals.income)} />
               <Figure label="Gastos" value={formatCurrency(data.totals.expense)} />
-              <Figure label="Saldo do período" value={formatCurrency(data.totals.balance)} tone={data.totals.balance < 0 ? 'negative' : 'positive'} />
-              <Figure
-                label="Gasto médio por mês"
-                value={formatCurrency(data.totals.averageExpense)}
-                hint={`em ${data.totals.monthsWithData} ${data.totals.monthsWithData === 1 ? 'mês' : 'meses'}`}
-              />
+              <Figure label={single ? 'Saldo do mês' : 'Saldo do período'} value={formatCurrency(data.totals.balance)} tone={data.totals.balance < 0 ? 'negative' : 'positive'} />
+              {/* Num mês só, "média por mês" repetiria os gastos: mostra quanto já foi pago. */}
+              {single ? (
+                <Figure label="Já pago" value={formatCurrency(data.months[0]?.paidExpense ?? 0)} hint={`de ${formatCurrency(data.totals.expense)} em gastos`} />
+              ) : (
+                <Figure
+                  label="Gasto médio por mês"
+                  value={formatCurrency(data.totals.averageExpense)}
+                  hint={`em ${data.totals.monthsWithData} ${data.totals.monthsWithData === 1 ? 'mês' : 'meses'}`}
+                />
+              )}
             </dl>
 
-            <PeriodSummary data={data} />
+            <PeriodSummary data={data} single={single} />
 
             <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-2">
               <GroupBreakdown groups={data.groups} />
