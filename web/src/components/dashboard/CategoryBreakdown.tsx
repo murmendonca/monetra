@@ -39,10 +39,7 @@ export function CategoryBreakdown({ categories }: { categories: DashboardCategor
                     </span>
                   </div>
                   <div className="mt-2 h-2 rounded-r-full bg-slate-100">
-                    <div
-                      className="h-2 rounded-r-full"
-                      style={{ width: `${max ? (c.total / max) * 100 : 0}%`, backgroundColor: none ? '#cbd5e1' : 'var(--color-viz-expense)' }}
-                    />
+                    <div className="h-2 rounded-r-full" style={{ width: `${max ? (c.total / max) * 100 : 0}%`, backgroundColor: none ? '#cbd5e1' : 'var(--color-viz-expense)' }} />
                   </div>
                 </li>
               )

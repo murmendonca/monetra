@@ -2,11 +2,11 @@ import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { CommitmentsPanel } from '@/components/templates/CommitmentsPanel'
 import { Dialog } from '@/components/ui/Dialog'
-import { BalanceChart } from '@/components/dashboard/BalanceChart'
-import { CategoryBreakdown } from '@/components/dashboard/CategoryBreakdown'
-import { CurrentMonthPanel } from '@/components/dashboard/CurrentMonthPanel'
 import { GroupBreakdown } from '@/components/dashboard/GroupBreakdown'
-import { IncomeExpenseChart } from '@/components/dashboard/IncomeExpenseChart'
+import { MonthHealth } from '@/components/dashboard/MonthHealth'
+import { PaymentForecast } from '@/components/dashboard/PaymentForecast'
+import { PeriodSummary } from '@/components/dashboard/PeriodSummary'
+import { CategoryBreakdown } from '@/components/dashboard/CategoryBreakdown'
 import { InstallmentOutlook } from '@/components/dashboard/InstallmentOutlook'
 import { TopExpenses } from '@/components/dashboard/TopExpenses'
 import { Figure } from '@/components/dashboard/Figure'
@@ -47,17 +47,19 @@ export function DashboardPage() {
   const commitmentsOpen = params.has('fixos')
   const setCommitmentsOpen = (open: boolean) => setParams(open ? { fixos: '1' } : {}, { replace: true })
 
-  if (data && data !== range && (range?.firstYear !== data.firstYear || range?.lastYear !== data.lastYear || range?.lastMonth !== data.lastMonth))
-    setRange(data)
+  if (data && data !== range && (range?.firstYear !== data.firstYear || range?.lastYear !== data.lastYear || range?.lastMonth !== data.lastMonth)) setRange(data)
 
   return (
     <div className="space-y-4 sm:space-y-5">
-      <h1 className="text-2xl font-bold tracking-tight">Visão geral</h1>
+      <h1 className="text-2xl font-bold tracking-tight">Início</h1>
 
       {/* Cada fileira é uma grade própria: os cards lado a lado têm a mesma altura e o conteúdo começa na mesma linha. */}
-      <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-2">
-        <CurrentMonthPanel workspaceId={active.id} year={now.year} month={now.month} />
-        <InstallmentOutlook workspaceId={active.id} onManage={() => setCommitmentsOpen(true)} />
+      <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-2 xl:grid-cols-3">
+        <MonthHealth workspaceId={active.id} year={now.year} month={now.month} />
+        <PaymentForecast workspaceId={active.id} year={now.year} month={now.month} />
+        <div className="lg:col-span-2 xl:col-span-1">
+          <InstallmentOutlook workspaceId={active.id} onManage={() => setCommitmentsOpen(true)} />
+        </div>
       </div>
 
       <section aria-labelledby="period-title" className="space-y-4 pt-2 sm:space-y-5 sm:pt-4">
@@ -108,17 +110,15 @@ export function DashboardPage() {
               />
             </dl>
 
-            <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-2">
-              <IncomeExpenseChart months={data.months} />
-              <BalanceChart months={data.months} />
-            </div>
-
-            <CategoryBreakdown categories={data.categories ?? []} />
+            <PeriodSummary data={data} />
 
             <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-2">
               <GroupBreakdown groups={data.groups} />
               <TopExpenses items={data.topExpenses} />
             </div>
+
+            {/* Categorias só aparecem quando já se usa: sem nenhuma, seria um card só com "Sem categoria". */}
+            {data.categories?.some((c) => c.categoryId !== null) && <CategoryBreakdown categories={data.categories} />}
           </div>
         )}
       </section>

@@ -11,10 +11,7 @@
   --color-brand-800: #115e59;
 
   /* Gráficos: cada cor tem um papel fixo (validadas para daltonismo). Texto nunca usa estas cores. */
-  --color-viz-income: #2a78d6;
   --color-viz-expense: #eb6834;
-  --color-viz-negative: #e34948;
-  --color-viz-grid: #e2e8f0;
 }
 
 /* O Tailwind v4 tirou a mãozinha dos botões; tudo que é clicável volta a mostrá-la. */

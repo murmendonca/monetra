@@ -49,19 +49,7 @@ export function formatDayMonth(isoDate: string) {
   return `${d}/${m}`
 }
 
-const shortMonthNames = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
 
-/** "dez/25": rótulo curto para eixos de gráfico. */
-export function shortMonthLabel(year: number, month: number) {
-  return `${shortMonthNames[month - 1]}/${String(year).slice(2)}`
-}
-
-const compact = new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 })
-
-/** "25 mil": valores de eixo (o título do gráfico já diz que é em reais e o centavo só atrapalha). */
-export function formatAxisAmount(value: number) {
-  return `${value < 0 ? '-' : ''}${compact.format(Math.abs(value))}`
-}
 
 /** 0.3971 → "39,7%". */
 export function formatPercent(value: number) {
