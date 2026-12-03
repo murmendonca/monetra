@@ -39,7 +39,7 @@ function periodFor(key: PeriodKey, range: Dashboard | undefined): Period {
 export function DashboardPage() {
   const { active } = useWorkspace()
   const now = currentMonth()
-  const [periodKey, setPeriodKey] = useState<PeriodKey>('12m')
+  const [periodKey, setPeriodKey] = useState<PeriodKey>('month')
   // "Tudo" precisa saber o primeiro e o último mês do espaço, que vêm na própria resposta.
   const [range, setRange] = useState<Dashboard>()
   const period = periodFor(periodKey, range)
