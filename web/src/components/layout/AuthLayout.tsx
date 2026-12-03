@@ -11,10 +11,16 @@ const highlights = [
   'Divida o controle com a família, cada um com o seu acesso.',
 ]
 
-/** Telas de entrar, criar conta, senha e convite: painel da marca à esquerda (desktop) e o formulário à direita. */
+/** Versão curta dos destaques para o topo no celular, onde o espaço é do formulário. */
+const shortHighlights = ['O que vence e o que atrasou', 'Fixos e parcelas automáticos', 'Compartilhe com a família']
+
+/**
+ * Telas de entrar, criar conta, senha e convite: painel da marca à esquerda (desktop) e o formulário à direita.
+ * No celular a marca vira uma faixa verde no topo e o formulário sobe por cima dela, num cartão branco.
+ */
 export function AuthLayout({ title, subtitle, children, footer }: { title: string; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode }) {
   return (
-    <div className="flex min-h-dvh bg-white">
+    <div className="flex min-h-dvh flex-col bg-brand-800 lg:flex-row lg:bg-white">
       <aside className="relative hidden w-[44%] max-w-xl flex-col justify-between overflow-hidden bg-brand-800 p-10 text-white lg:flex xl:p-14">
         {/* Fundo: degradê e círculos suaves, sem imagens externas. */}
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(120%_80%_at_0%_0%,var(--color-brand-600)_0%,transparent_60%)]" />
@@ -52,11 +58,27 @@ export function AuthLayout({ title, subtitle, children, footer }: { title: strin
         <p className="relative text-xs text-brand-100/70">© {YEAR} Monetra</p>
       </aside>
 
-      <main className="flex flex-1 flex-col px-5 py-8 sm:px-10">
-        <Link to="/" className="w-fit rounded-lg lg:hidden">
-          <Logo size="sm" />
+      <header className="relative overflow-hidden px-5 pt-6 pb-12 text-white sm:px-10 lg:hidden">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(120%_90%_at_0%_0%,var(--color-brand-600)_0%,transparent_65%)]" />
+        <div aria-hidden="true" className="pointer-events-none absolute -top-16 -right-16 size-56 rounded-full border-[32px] border-white/5" />
+        <Link to="/" className="relative block w-fit rounded-lg focus-visible:outline-white">
+          <Logo tone="light" size="sm" />
         </Link>
-        <div className="flex flex-1 justify-center pt-12 pb-10 sm:items-center sm:py-10">
+        <p className="relative mt-6 max-w-sm text-xl leading-snug font-bold tracking-tight">Suas contas do mês, organizadas e sem surpresa.</p>
+        <ul className="relative mt-4 flex flex-wrap gap-2">
+          {shortHighlights.map((text) => (
+            <li key={text} className="flex items-center gap-1.5 rounded-full bg-white/10 py-1 pr-3 pl-1.5 text-xs font-medium text-brand-50 ring-1 ring-white/15">
+              <span className="flex size-4 items-center justify-center rounded-full bg-white/20">
+                <CheckIcon className="size-2.5" />
+              </span>
+              {text}
+            </li>
+          ))}
+        </ul>
+      </header>
+
+      <main className="relative -mt-6 flex flex-1 flex-col rounded-t-3xl bg-white px-5 pt-8 pb-8 sm:px-10 lg:mt-0 lg:rounded-none lg:py-8">
+        <div className="flex flex-1 justify-center pb-10 sm:items-center sm:py-10 lg:pt-12">
           <div className="w-full max-w-sm">
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">{title}</h1>
             {subtitle && <p className="mt-1.5 text-[15px] text-slate-500">{subtitle}</p>}
