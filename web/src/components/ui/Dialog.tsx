@@ -13,13 +13,11 @@ interface DialogProps {
 }
 
 /**
- * Modal acessível com <dialog> nativo: foco preso, Esc fecha.
+ * Modal acessível com <dialog> nativo: foco preso, Esc ou o X fecham. Clicar fora não fecha, para não perder o que foi digitado.
  * No celular abre como folha inferior; o conteúdo rola por dentro (cabeçalho fixo), inclusive com o teclado aberto.
  */
 export function Dialog({ open, title, onClose, children, variant = 'modal', footer }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
-  // Só fecha se o clique começou E terminou no fundo escuro: selecionar um texto e soltar o mouse fora não fecha.
-  const pressedOnBackdrop = useRef(false)
 
   useEffect(() => {
     const dialog = ref.current
@@ -42,13 +40,6 @@ export function Dialog({ open, title, onClose, children, variant = 'modal', foot
     <dialog
       ref={ref}
       onClose={onClose}
-      onPointerDown={(e) => {
-        pressedOnBackdrop.current = e.target === ref.current
-      }}
-      onClick={(e) => {
-        if (pressedOnBackdrop.current && e.target === ref.current) onClose()
-        pressedOnBackdrop.current = false
-      }}
       className={`m-0 mt-auto max-h-[92dvh] w-full max-w-none flex-col overflow-hidden rounded-t-2xl bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-900/40 open:flex ${
         variant === 'drawer' ? 'sm:mt-0 sm:ml-auto sm:h-dvh sm:max-h-dvh sm:max-w-lg sm:rounded-none' : 'sm:m-auto sm:max-h-[85dvh] sm:max-w-lg sm:rounded-2xl'
       }`}
