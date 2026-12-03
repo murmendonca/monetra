@@ -109,6 +109,7 @@ sudo journalctl -u monetra-api -n 50        # logs da API
 
 ## Depois
 
+- **Textos dos e-mails de login:** em **Supabase → Authentication → Email Templates**, cole [`supabase/templates/confirmation.html`](../supabase/templates/confirmation.html) em *Confirm signup* (assunto: `Confirme seu e-mail no Monetra`) e [`supabase/templates/recovery.html`](../supabase/templates/recovery.html) em *Reset password* (assunto: `Redefinir sua senha do Monetra`). O Supabase local já usa os mesmos arquivos.
 - **E-mail (Resend):** cadastre `monetra.lojababychic.com.br` como domínio no Resend, crie os registros DNS que ele mostrar e use a mesma conta como SMTP em **Supabase → Authentication → SMTP** (confirmação de conta e esqueci minha senha). Sem isso, o Supabase manda poucos e-mails por hora.
 - **Backup:** cron diário com `pg_dump` na VPS, como nos scripts de backup do Baby Chic; o plano Free do Supabase não deixa baixar os backups.
 - **Voltar uma versão da API:** a anterior fica em `/var/www/monetra/api_previous`:
