@@ -12,6 +12,7 @@ namespace Monetra.Application.Commands.Recurrences;
 
 public class UpdateRecurrenceCommandHandler(
     IWorkspaceAccessService accessService,
+    ICategoryRepository categoryRepository,
     IGroupRepository groupRepository,
     IRecurrenceRepository recurrenceRepository,
     IMonthEntryGenerator entryGenerator,
@@ -26,6 +27,10 @@ public class UpdateRecurrenceCommandHandler(
         if (access.IsFailure)
             return Result.Failure<RecurrenceResponse>(access);
 
+        var (categoryFound, category) = await CategoryLookup.FindAsync(categoryRepository, command.WorkspaceId, command.CategoryId, ct);
+        if (!categoryFound)
+            return Result.Failure<RecurrenceResponse>(CategoryLookup.NotFound);
+
         var recurrence = await recurrenceRepository.FindAsync(command.WorkspaceId, command.RecurrenceId, ct);
         if (recurrence is null)
             return Result.NotFound<RecurrenceResponse>("Recorrência não encontrada.");
@@ -35,14 +40,19 @@ public class UpdateRecurrenceCommandHandler(
             return Result.Failure<RecurrenceResponse>("Grupo não encontrado.");
 
         recurrence.Update(group, command.Description, command.Amount, command.DueDay, command.Notes);
+        recurrence.SetCategory(category);
 
         var today = BusinessCalendar.Today(timeProvider);
         var currentMonth = MonthMath.FirstDay(today.Year, today.Month);
 
         if (command.ApplyToPendingEntries)
         {
-            foreach (var entry in await entryGenerator.PendingEntriesAsync(recurrence, currentMonth, ct))
+            var from = command is { FromYear: int year, FromMonth: int month } ? MonthMath.FirstDay(year, month) : currentMonth;
+            foreach (var entry in await entryGenerator.PendingEntriesAsync(recurrence, from, ct))
+            {
                 entry.Update(group, recurrence.Description, recurrence.Amount, recurrence.DueDay, recurrence.Notes, currentUser.UserId);
+                entry.SetCategory(category, currentUser.UserId);
+            }
         }
 
         await unitOfWork.CommitAsync(ct);

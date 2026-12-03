@@ -15,4 +15,7 @@ public class GroupRepository(AppDbContext context) : BaseRepository<Group, int>(
             .Where(g => g.WorkspaceId == workspaceId)
             .OrderBy(g => g.SortOrder).ThenBy(g => g.Name)
             .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<Group>> ListTrackedByWorkspaceAsync(int workspaceId, CancellationToken ct = default) =>
+        await DbSet.Where(g => g.WorkspaceId == workspaceId).OrderBy(g => g.SortOrder).ToListAsync(ct);
 }

@@ -17,4 +17,7 @@ public class UpdateEntryCommand : BaseCommand<EntryResponse>
     public decimal Amount { get; set; }
     public int? DueDay { get; set; }
     public string? Notes { get; set; }
+
+    /// <summary>Categoria opcional (nulo = sem categoria).</summary>
+    public int? CategoryId { get; set; }
 }

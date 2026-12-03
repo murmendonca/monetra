@@ -13,6 +13,7 @@ namespace Monetra.Application.Commands.Installments;
 
 public class CreateInstallmentPlanCommandHandler(
     IWorkspaceAccessService accessService,
+    ICategoryRepository categoryRepository,
     IGroupRepository groupRepository,
     IInstallmentPlanRepository planRepository,
     IMonthEntryGenerator entryGenerator,
@@ -27,6 +28,10 @@ public class CreateInstallmentPlanCommandHandler(
         if (access.IsFailure)
             return Result.Failure<InstallmentPlanResponse>(access);
 
+        var (categoryFound, category) = await CategoryLookup.FindAsync(categoryRepository, command.WorkspaceId, command.CategoryId, ct);
+        if (!categoryFound)
+            return Result.Failure<InstallmentPlanResponse>(CategoryLookup.NotFound);
+
         var group = await groupRepository.FindAsync(command.WorkspaceId, command.GroupId, ct);
         if (group is null)
             return Result.Failure<InstallmentPlanResponse>("Grupo não encontrado.");
@@ -34,6 +39,7 @@ public class CreateInstallmentPlanCommandHandler(
         var plan = new InstallmentPlan(group, command.Description, command.InstallmentAmount, command.TotalInstallments,
             command.FirstInstallmentNumber, MonthMath.FirstDay(command.FirstYear, command.FirstMonth),
             command.DueDay, command.Notes, currentUser.UserId);
+        plan.SetCategory(category);
 
         await planRepository.AddAsync(plan, ct);
         await entryGenerator.ApplyToOpenMonthsAsync(plan, currentUser.UserId, ct);

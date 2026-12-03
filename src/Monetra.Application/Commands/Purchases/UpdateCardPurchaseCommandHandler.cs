@@ -12,6 +12,7 @@ namespace Monetra.Application.Commands.Purchases;
 
 public class UpdateCardPurchaseCommandHandler(
     IWorkspaceAccessService accessService,
+    ICategoryRepository categoryRepository,
     IEntryRepository entryRepository,
     ICurrentUserService currentUser,
     IUnitOfWork unitOfWork,
@@ -24,12 +25,17 @@ public class UpdateCardPurchaseCommandHandler(
         if (access.IsFailure)
             return Result.Failure<EntryResponse>(access);
 
+        var (categoryFound, category) = await CategoryLookup.FindAsync(categoryRepository, command.WorkspaceId, command.CategoryId, ct);
+        if (!categoryFound)
+            return Result.Failure<EntryResponse>(CategoryLookup.NotFound);
+
         var bill = await entryRepository.FindAsync(command.WorkspaceId, command.EntryId, ct);
         var purchase = bill?.Purchases.FirstOrDefault(p => p.Id == command.PurchaseId);
         if (bill is null || purchase is null)
             return Result.NotFound<EntryResponse>("Compra não encontrada.");
 
         bill.UpdatePurchase(purchase, command.Description, command.Amount, command.PurchaseDate, currentUser.UserId);
+        bill.SetPurchaseCategory(purchase, category, currentUser.UserId);
         await unitOfWork.CommitAsync(ct);
 
         return Result.Success(EntryResponse.From(bill, BusinessCalendar.Today(timeProvider)));

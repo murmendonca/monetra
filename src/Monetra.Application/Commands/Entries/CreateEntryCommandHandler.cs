@@ -12,6 +12,7 @@ namespace Monetra.Application.Commands.Entries;
 
 public class CreateEntryCommandHandler(
     IWorkspaceAccessService accessService,
+    ICategoryRepository categoryRepository,
     IMonthRepository monthRepository,
     IGroupRepository groupRepository,
     ICurrentUserService currentUser,
@@ -25,6 +26,10 @@ public class CreateEntryCommandHandler(
         if (access.IsFailure)
             return Result.Failure<EntryResponse>(access);
 
+        var (categoryFound, category) = await CategoryLookup.FindAsync(categoryRepository, command.WorkspaceId, command.CategoryId, ct);
+        if (!categoryFound)
+            return Result.Failure<EntryResponse>(CategoryLookup.NotFound);
+
         var month = await monthRepository.FindAsync(command.WorkspaceId, command.MonthId, ct);
         if (month is null)
             return Result.NotFound<EntryResponse>("Mês não encontrado.");
@@ -35,6 +40,7 @@ public class CreateEntryCommandHandler(
 
         var today = BusinessCalendar.Today(timeProvider);
         var entry = month.AddEntry(group, command.Description, command.Amount, command.DueDay, command.Notes, currentUser.UserId);
+        entry.SetCategory(category, currentUser.UserId);
         if (command.Paid)
             entry.MarkPaid(today, currentUser.UserId);
 

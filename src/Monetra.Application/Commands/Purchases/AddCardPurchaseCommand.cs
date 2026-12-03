@@ -20,4 +20,7 @@ public class AddCardPurchaseCommand : BaseCommand<EntryResponse>
     public decimal Amount { get; set; }
     public DateOnly? PurchaseDate { get; set; }
     public int Installments { get; set; } = 1;
+
+    /// <summary>Categoria opcional (nulo = sem categoria).</summary>
+    public int? CategoryId { get; set; }
 }

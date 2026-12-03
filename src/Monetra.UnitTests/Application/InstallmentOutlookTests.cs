@@ -11,7 +11,7 @@ public class InstallmentOutlookTests
     private static InstallmentPlanResponse Plan(decimal amount, int remaining, int lastYear, int lastMonth, EntryKind kind = EntryKind.Expense) =>
         new(1, 2, "Demais Despesas", kind, "Geladeira", amount, 10, 1, 2026, 1, lastYear, lastMonth, 10, null,
             PaidInstallments: 10 - remaining, RemainingInstallments: remaining, RemainingAmount: remaining * amount,
-            EndedEarly: false, Finished: false, CardId: null, CardName: null);
+            EndedEarly: false, Finished: false, CardId: null, CardName: null, CategoryId: null);
 
     private static InstallmentNoteFact Note(DateOnly month, string description, decimal amount, string notes, bool paid = false) =>
         new(month, description, "Fixos Família", amount, paid, notes);

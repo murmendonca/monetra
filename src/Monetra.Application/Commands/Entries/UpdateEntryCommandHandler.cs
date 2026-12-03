@@ -12,6 +12,7 @@ namespace Monetra.Application.Commands.Entries;
 
 public class UpdateEntryCommandHandler(
     IWorkspaceAccessService accessService,
+    ICategoryRepository categoryRepository,
     IEntryRepository entryRepository,
     IGroupRepository groupRepository,
     ICurrentUserService currentUser,
@@ -25,6 +26,10 @@ public class UpdateEntryCommandHandler(
         if (access.IsFailure)
             return Result.Failure<EntryResponse>(access);
 
+        var (categoryFound, category) = await CategoryLookup.FindAsync(categoryRepository, command.WorkspaceId, command.CategoryId, ct);
+        if (!categoryFound)
+            return Result.Failure<EntryResponse>(CategoryLookup.NotFound);
+
         var entry = await entryRepository.FindAsync(command.WorkspaceId, command.EntryId, ct);
         if (entry is null)
             return Result.NotFound<EntryResponse>("Lançamento não encontrado.");
@@ -34,6 +39,7 @@ public class UpdateEntryCommandHandler(
             return Result.Failure<EntryResponse>("Grupo não encontrado.");
 
         entry.Update(group, command.Description, command.Amount, command.DueDay, command.Notes, currentUser.UserId);
+        entry.SetCategory(category, currentUser.UserId);
         await unitOfWork.CommitAsync(ct);
 
         return Result.Success(EntryResponse.From(entry, BusinessCalendar.Today(timeProvider)));

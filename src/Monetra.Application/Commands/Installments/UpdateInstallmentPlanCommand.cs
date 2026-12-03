@@ -6,7 +6,8 @@ namespace Monetra.Application.Commands.Installments;
 
 /// <summary>
 /// Altera os dados do parcelamento (vale para as próximas parcelas lançadas). Com <see cref="ApplyToPendingEntries"/>,
-/// também atualiza as parcelas não pagas dos meses abertos a partir do mês atual.
+/// também atualiza as parcelas não pagas dos meses abertos a partir do mês atual
+/// (ou de <see cref="FromYear"/>/<see cref="FromMonth"/>, quando informados).
 /// </summary>
 public class UpdateInstallmentPlanCommand : BaseCommand<InstallmentPlanResponse>
 {
@@ -22,4 +23,15 @@ public class UpdateInstallmentPlanCommand : BaseCommand<InstallmentPlanResponse>
     public int? DueDay { get; set; }
     public string? Notes { get; set; }
     public bool ApplyToPendingEntries { get; set; }
+
+    /// <summary>
+    /// Mês a partir do qual <see cref="ApplyToPendingEntries"/> vale ("este e os próximos" na tela do mês).
+    /// Sem ele, vale a partir do mês atual.
+    /// </summary>
+    public int? FromYear { get; set; }
+
+    public int? FromMonth { get; set; }
+
+    /// <summary>Categoria opcional (nulo = sem categoria).</summary>
+    public int? CategoryId { get; set; }
 }

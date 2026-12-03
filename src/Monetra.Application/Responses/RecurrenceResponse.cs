@@ -16,10 +16,12 @@ public record RecurrenceResponse(
     int StartMonth,
     int? EndYear,
     int? EndMonth,
-    bool Active)
+    bool Active,
+    int? CategoryId)
 {
     public static RecurrenceResponse From(Recurrence r, DateOnly currentMonth) => new(
         r.Id, r.GroupId, r.Group!.Name, r.Group.Kind, r.Description, r.Amount, r.DueDay, r.Notes,
         r.StartMonth.Year, r.StartMonth.Month, r.EndMonth?.Year, r.EndMonth?.Month,
-        Active: r.EndMonth is null || r.EndMonth >= currentMonth);
+        Active: r.EndMonth is null || r.EndMonth >= currentMonth,
+        r.CategoryId);
 }

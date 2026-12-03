@@ -14,6 +14,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<WorkspaceMember> WorkspaceMembers => Set<WorkspaceMember>();
     public DbSet<Invitation> Invitations => Set<Invitation>();
     public DbSet<Group> Groups => Set<Group>();
+    public DbSet<Category> Categories => Set<Category>();
     public DbSet<Month> Months => Set<Month>();
     public DbSet<Entry> Entries => Set<Entry>();
     public DbSet<MonthNote> MonthNotes => Set<MonthNote>();

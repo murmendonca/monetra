@@ -13,6 +13,7 @@ namespace Monetra.Application.Commands.Purchases;
 
 public class AddCardPurchaseCommandHandler(
     IWorkspaceAccessService accessService,
+    ICategoryRepository categoryRepository,
     IEntryRepository entryRepository,
     ICardRepository cardRepository,
     IInstallmentPlanRepository planRepository,
@@ -28,6 +29,10 @@ public class AddCardPurchaseCommandHandler(
         if (access.IsFailure)
             return Result.Failure<EntryResponse>(access);
 
+        var (categoryFound, category) = await CategoryLookup.FindAsync(categoryRepository, command.WorkspaceId, command.CategoryId, ct);
+        if (!categoryFound)
+            return Result.Failure<EntryResponse>(CategoryLookup.NotFound);
+
         var bill = await entryRepository.FindAsync(command.WorkspaceId, command.EntryId, ct);
         if (bill is null)
             return Result.NotFound<EntryResponse>("Fatura não encontrada.");
@@ -37,7 +42,8 @@ public class AddCardPurchaseCommandHandler(
 
         if (command.Installments == 1)
         {
-            bill.AddPurchase(command.Description, command.Amount, command.PurchaseDate, currentUser.UserId);
+            var purchase = bill.AddPurchase(command.Description, command.Amount, command.PurchaseDate, currentUser.UserId);
+            bill.SetPurchaseCategory(purchase, category, currentUser.UserId);
         }
         else
         {
@@ -47,6 +53,8 @@ public class AddCardPurchaseCommandHandler(
 
             var plan = InstallmentPlan.ForCard(card, command.Description, command.Amount, command.Installments,
                 bill.Month.Reference, currentUser.UserId);
+            // As parcelas (desta e das próximas faturas) nascem com a categoria do parcelamento.
+            plan.SetCategory(category);
 
             await planRepository.AddAsync(plan, ct);
             // Lança a 1ª parcela nesta fatura e as demais nos meses seguintes que já estiverem abertos.

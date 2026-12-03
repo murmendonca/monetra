@@ -16,6 +16,7 @@ public class CardPurchaseMap : IEntityTypeConfiguration<CardPurchase>
         builder.MapAuditColumns<CardPurchase, int>();
 
         builder.HasOne<Workspace>().WithMany().HasForeignKey(p => p.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<Category>().WithMany().HasForeignKey(p => p.CategoryId).OnDelete(DeleteBehavior.SetNull);
         builder.HasOne(p => p.InstallmentPlan).WithMany().HasForeignKey(p => p.InstallmentPlanId).OnDelete(DeleteBehavior.SetNull);
         builder.HasOne<Profile>().WithMany().HasForeignKey(p => p.CreatedBy).OnDelete(DeleteBehavior.Restrict);
 

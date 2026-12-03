@@ -31,6 +31,9 @@ public class Entry : Entity<int>
     /// </summary>
     public decimal? DeclaredAmount { get; private set; }
 
+    /// <summary>Categoria opcional (Mercado, Saúde...), independente do grupo.</summary>
+    public int? CategoryId { get; private set; }
+
     public Guid CreatedBy { get; private set; }
     public Guid UpdatedBy { get; private set; }
 
@@ -82,6 +85,13 @@ public class Entry : Entity<int>
         UpdatedBy = userId;
     }
 
+    public void SetCategory(Category? category, Guid userId)
+    {
+        EnsureMonthOpen();
+        CategoryId = Category.Resolve(category, WorkspaceId, CategoryId);
+        UpdatedBy = userId;
+    }
+
     public decimal PurchasesTotal => _purchases.Sum(p => p.Amount);
 
     /// <summary>Quanto do total declarado ainda não foi detalhado em compras (nunca negativo).</summary>
@@ -102,6 +112,14 @@ public class Entry : Entity<int>
         EnsureOwnPurchase(purchase);
         purchase.Update(description, amount, purchaseDate);
         RecalculateFromPurchases(userId);
+    }
+
+    public void SetPurchaseCategory(CardPurchase purchase, Category? category, Guid userId)
+    {
+        EnsureCardBillOpen();
+        EnsureOwnPurchase(purchase);
+        purchase.SetCategory(category);
+        UpdatedBy = userId;
     }
 
     public void RemovePurchase(CardPurchase purchase, Guid userId)
@@ -202,7 +220,8 @@ public class Entry : Entity<int>
         return new Entry(month, group, recurrence.Description, recurrence.Amount, recurrence.DueDay, recurrence.Notes, userId)
         {
             Recurrence = recurrence,
-            RecurrenceId = recurrence.Id == 0 ? null : recurrence.Id
+            RecurrenceId = recurrence.Id == 0 ? null : recurrence.Id,
+            CategoryId = recurrence.CategoryId
         };
     }
 
@@ -212,7 +231,8 @@ public class Entry : Entity<int>
         {
             InstallmentPlan = plan,
             InstallmentPlanId = plan.Id == 0 ? null : plan.Id,
-            InstallmentNumber = number
+            InstallmentNumber = number,
+            CategoryId = plan.CategoryId
         };
     }
 
@@ -226,7 +246,10 @@ public class Entry : Entity<int>
 
     internal Entry CopyTo(Month target, Guid userId) =>
         new(target, Group ?? throw new DomainException("Grupo do lançamento não carregado."),
-            Description, Amount, DueDay, Notes, userId);
+            Description, Amount, DueDay, Notes, userId)
+        {
+            CategoryId = CategoryId
+        };
 
     internal void EnsureMonthOpen()
     {
@@ -241,7 +264,8 @@ public class Entry : Entity<int>
         if (group.WorkspaceId != WorkspaceId)
             throw new DomainException("Grupo inválido para este espaço.");
 
-        if (!group.Active)
+        // Grupo desativado continua valendo para o que já está nele (editar sem trocar de grupo não pode falhar).
+        if (!group.Active && group.Id != GroupId)
             throw new DomainException("Este grupo está inativo.");
 
         Group = group;

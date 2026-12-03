@@ -22,4 +22,7 @@ public class CreateInstallmentPlanCommand : BaseCommand<InstallmentPlanResponse>
     public int FirstMonth { get; set; }
     public int? DueDay { get; set; }
     public string? Notes { get; set; }
+
+    /// <summary>Categoria opcional (nulo = sem categoria).</summary>
+    public int? CategoryId { get; set; }
 }

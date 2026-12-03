@@ -14,6 +14,9 @@ public class CardPurchase : Entity<int>
     public int? InstallmentNumber { get; private set; }
     public Guid CreatedBy { get; private set; }
 
+    /// <summary>Categoria opcional da compra (Mercado, Saúde...).</summary>
+    public int? CategoryId { get; private set; }
+
     public Entry? Entry { get; private set; }
     public InstallmentPlan? InstallmentPlan { get; private set; }
 
@@ -34,10 +37,13 @@ public class CardPurchase : Entity<int>
         {
             InstallmentPlan = plan,
             InstallmentPlanId = plan.Id == 0 ? null : plan.Id,
-            InstallmentNumber = number
+            InstallmentNumber = number,
+            CategoryId = plan.CategoryId
         };
 
     internal void Update(string description, decimal amount, DateOnly? purchaseDate) => Set(description, amount, purchaseDate);
+
+    internal void SetCategory(Category? category) => CategoryId = Category.Resolve(category, WorkspaceId, CategoryId);
 
     private void Set(string description, decimal amount, DateOnly? purchaseDate)
     {

@@ -18,4 +18,7 @@ public class CreateEntryCommand : BaseCommand<EntryResponse>
     public int? DueDay { get; set; }
     public string? Notes { get; set; }
     public bool Paid { get; set; }
+
+    /// <summary>Categoria opcional (nulo = sem categoria).</summary>
+    public int? CategoryId { get; set; }
 }

@@ -19,4 +19,7 @@ public class UpdateCardPurchaseCommand : BaseCommand<EntryResponse>
     public string Description { get; set; } = string.Empty;
     public decimal Amount { get; set; }
     public DateOnly? PurchaseDate { get; set; }
+
+    /// <summary>Categoria opcional (nulo = sem categoria).</summary>
+    public int? CategoryId { get; set; }
 }

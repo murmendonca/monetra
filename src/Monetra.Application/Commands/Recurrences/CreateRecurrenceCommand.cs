@@ -17,4 +17,10 @@ public class CreateRecurrenceCommand : BaseCommand<RecurrenceResponse>
     public string? Notes { get; set; }
     public int StartYear { get; set; }
     public int StartMonth { get; set; }
+
+    /// <summary>Quantos meses lançar a partir do inicial (nulo = sem fim, até ser encerrada).</summary>
+    public int? Months { get; set; }
+
+    /// <summary>Categoria opcional (nulo = sem categoria).</summary>
+    public int? CategoryId { get; set; }
 }

@@ -5,6 +5,14 @@ namespace Monetra.Application.Commands.Recurrences;
 
 public class UpdateRecurrenceCommandValidator : AbstractValidator<UpdateRecurrenceCommand>
 {
-    public UpdateRecurrenceCommandValidator() =>
+    public UpdateRecurrenceCommandValidator()
+    {
         EntryRules.Apply(this, c => c.GroupId, c => c.Description, c => c.Amount, c => c.DueDay, c => c.Notes);
+        RuleFor(c => c).Must(c => (c.FromYear is null) == (c.FromMonth is null))
+            .WithMessage("Informe o ano e o mês de início juntos.");
+        RuleFor(c => c.FromMonth).InclusiveBetween(1, 12).When(c => c.FromMonth is not null)
+            .WithMessage("O mês de início deve estar entre 1 e 12.");
+        RuleFor(c => c.FromYear).InclusiveBetween(2000, 2100).When(c => c.FromYear is not null)
+            .WithMessage("Ano de início inválido.");
+    }
 }

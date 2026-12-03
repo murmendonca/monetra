@@ -113,6 +113,10 @@ namespace Monetra.Infra.Migrations
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("amount");
 
+                    b.Property<int?>("CategoryId")
+                        .HasColumnType("integer")
+                        .HasColumnName("category_id");
+
                     b.Property<DateTime>("CreatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
@@ -158,6 +162,9 @@ namespace Monetra.Infra.Migrations
                     b.HasKey("Id")
                         .HasName("pk_card_purchase");
 
+                    b.HasIndex("CategoryId")
+                        .HasDatabaseName("ix_card_purchase_category_id");
+
                     b.HasIndex("CreatedBy")
                         .HasDatabaseName("ix_card_purchase_created_by");
 
@@ -178,6 +185,59 @@ namespace Monetra.Infra.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Monetra.Domain.Entities.Category", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Active")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("active");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("NameNormalized")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasColumnName("name_normalized")
+                        .HasComputedColumnSql("lower(name)", true);
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<int>("WorkspaceId")
+                        .HasColumnType("integer")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_category");
+
+                    b.HasIndex("WorkspaceId", "NameNormalized")
+                        .IsUnique()
+                        .HasDatabaseName("ix_category_workspace_id_name_normalized");
+
+                    b.ToTable("category", "monetra");
+                });
+
             modelBuilder.Entity("Monetra.Domain.Entities.Entry", b =>
                 {
                     b.Property<int>("Id")
@@ -195,6 +255,10 @@ namespace Monetra.Infra.Migrations
                     b.Property<int?>("CardId")
                         .HasColumnType("integer")
                         .HasColumnName("card_id");
+
+                    b.Property<int?>("CategoryId")
+                        .HasColumnType("integer")
+                        .HasColumnName("category_id");
 
                     b.Property<DateTime>("CreatedAt")
                         .ValueGeneratedOnAdd()
@@ -269,6 +333,9 @@ namespace Monetra.Infra.Migrations
 
                     b.HasIndex("CardId")
                         .HasDatabaseName("ix_entry_card_id");
+
+                    b.HasIndex("CategoryId")
+                        .HasDatabaseName("ix_entry_category_id");
 
                     b.HasIndex("CreatedBy")
                         .HasDatabaseName("ix_entry_created_by");
@@ -390,6 +457,10 @@ namespace Monetra.Infra.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("card_id");
 
+                    b.Property<int?>("CategoryId")
+                        .HasColumnType("integer")
+                        .HasColumnName("category_id");
+
                     b.Property<DateTime>("CreatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
@@ -455,6 +526,9 @@ namespace Monetra.Infra.Migrations
 
                     b.HasIndex("CardId")
                         .HasDatabaseName("ix_installment_plan_card_id");
+
+                    b.HasIndex("CategoryId")
+                        .HasDatabaseName("ix_installment_plan_category_id");
 
                     b.HasIndex("CreatedBy")
                         .HasDatabaseName("ix_installment_plan_created_by");
@@ -715,6 +789,10 @@ namespace Monetra.Infra.Migrations
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("amount");
 
+                    b.Property<int?>("CategoryId")
+                        .HasColumnType("integer")
+                        .HasColumnName("category_id");
+
                     b.Property<DateTime>("CreatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
@@ -764,6 +842,9 @@ namespace Monetra.Infra.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_recurrence");
+
+                    b.HasIndex("CategoryId")
+                        .HasDatabaseName("ix_recurrence_category_id");
 
                     b.HasIndex("CreatedBy")
                         .HasDatabaseName("ix_recurrence_created_by");
@@ -892,6 +973,12 @@ namespace Monetra.Infra.Migrations
 
             modelBuilder.Entity("Monetra.Domain.Entities.CardPurchase", b =>
                 {
+                    b.HasOne("Monetra.Domain.Entities.Category", null)
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_card_purchase_categories_category_id");
+
                     b.HasOne("Monetra.Domain.Entities.Profile", null)
                         .WithMany()
                         .HasForeignKey("CreatedBy")
@@ -924,6 +1011,16 @@ namespace Monetra.Infra.Migrations
                     b.Navigation("InstallmentPlan");
                 });
 
+            modelBuilder.Entity("Monetra.Domain.Entities.Category", b =>
+                {
+                    b.HasOne("Monetra.Domain.Entities.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_category_workspaces_workspace_id");
+                });
+
             modelBuilder.Entity("Monetra.Domain.Entities.Entry", b =>
                 {
                     b.HasOne("Monetra.Domain.Entities.Card", "Card")
@@ -931,6 +1028,12 @@ namespace Monetra.Infra.Migrations
                         .HasForeignKey("CardId")
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_entry_card_card_id");
+
+                    b.HasOne("Monetra.Domain.Entities.Category", null)
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_entry_category_category_id");
 
                     b.HasOne("Monetra.Domain.Entities.Profile", null)
                         .WithMany()
@@ -1009,6 +1112,12 @@ namespace Monetra.Infra.Migrations
                         .HasForeignKey("CardId")
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_installment_plan_card_card_id");
+
+                    b.HasOne("Monetra.Domain.Entities.Category", null)
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_installment_plan_category_category_id");
 
                     b.HasOne("Monetra.Domain.Entities.Profile", null)
                         .WithMany()
@@ -1093,6 +1202,12 @@ namespace Monetra.Infra.Migrations
 
             modelBuilder.Entity("Monetra.Domain.Entities.Recurrence", b =>
                 {
+                    b.HasOne("Monetra.Domain.Entities.Category", null)
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_recurrence_category_category_id");
+
                     b.HasOne("Monetra.Domain.Entities.Profile", null)
                         .WithMany()
                         .HasForeignKey("CreatedBy")

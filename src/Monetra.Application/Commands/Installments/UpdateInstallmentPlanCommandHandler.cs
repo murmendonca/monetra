@@ -12,6 +12,7 @@ namespace Monetra.Application.Commands.Installments;
 
 public class UpdateInstallmentPlanCommandHandler(
     IWorkspaceAccessService accessService,
+    ICategoryRepository categoryRepository,
     IGroupRepository groupRepository,
     IInstallmentPlanRepository planRepository,
     IEntryRepository entryRepository,
@@ -27,6 +28,10 @@ public class UpdateInstallmentPlanCommandHandler(
         if (access.IsFailure)
             return Result.Failure<InstallmentPlanResponse>(access);
 
+        var (categoryFound, category) = await CategoryLookup.FindAsync(categoryRepository, command.WorkspaceId, command.CategoryId, ct);
+        if (!categoryFound)
+            return Result.Failure<InstallmentPlanResponse>(CategoryLookup.NotFound);
+
         var plan = await planRepository.FindAsync(command.WorkspaceId, command.PlanId, ct);
         if (plan is null)
             return Result.NotFound<InstallmentPlanResponse>("Parcelamento não encontrado.");
@@ -36,14 +41,19 @@ public class UpdateInstallmentPlanCommandHandler(
             return Result.Failure<InstallmentPlanResponse>("Grupo não encontrado.");
 
         plan.Update(group, command.Description, command.InstallmentAmount, command.DueDay, command.Notes);
+        plan.SetCategory(category);
 
         var today = BusinessCalendar.Today(timeProvider);
         var currentMonth = MonthMath.FirstDay(today.Year, today.Month);
 
         if (command.ApplyToPendingEntries)
         {
-            foreach (var entry in await entryGenerator.PendingEntriesAsync(plan, currentMonth, ct))
+            var from = command is { FromYear: int year, FromMonth: int month } ? MonthMath.FirstDay(year, month) : currentMonth;
+            foreach (var entry in await entryGenerator.PendingEntriesAsync(plan, from, ct))
+            {
                 entry.Update(group, plan.Description, plan.InstallmentAmount, plan.DueDay, plan.Notes, currentUser.UserId);
+                entry.SetCategory(category, currentUser.UserId);
+            }
         }
 
         await unitOfWork.CommitAsync(ct);

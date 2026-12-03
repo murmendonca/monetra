@@ -15,6 +15,7 @@ public class ExceptionHandler(IProblemDetailsService problemDetails, ILogger<Exc
     {
         ["ix_card_workspace_id_name_normalized"] = "Já existe um cartão com este nome.",
         ["ix_entry_group_workspace_id_name_normalized"] = "Já existe um grupo com este nome.",
+        ["ix_category_workspace_id_name_normalized"] = "Já existe uma categoria com este nome.",
         ["ix_month_workspace_id_reference"] = "Este mês já foi aberto.",
         ["ix_workspace_member_workspace_id_user_id"] = "Esta pessoa já participa do espaço.",
         ["ix_entry_month_id_card_id"] = "Este cartão já tem fatura neste mês.",
