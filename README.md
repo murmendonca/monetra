@@ -8,15 +8,28 @@ Controle de despesas mensais: entradas, despesas, cartões, parcelamentos e valo
 
 Requisitos e decisões: [docs/requisitos.md](docs/requisitos.md). O que já foi feito e o que falta: [docs/progresso.md](docs/progresso.md).
 
+## O que dá para fazer
+
+- **Início:** como está o mês (entradas, gastos, sobra prevista e quanto já foi pago), se os pagamentos estão em dia, próximos pagamentos (atrasados, próximos 7 dias e até o fim do mês) com previsão do mês seguinte, e análise do período em texto (este mês, 6 meses, 12 meses, ano ou tudo), sem gráficos.
+- **Mês a mês:** abrir um mês copiando o anterior, entradas e despesas por grupo e categoria, marcar como pago (um a um ou o grupo todo), desfazer, anotações e fechar/reabrir o mês.
+- **Fixos e parcelas:** fixos mensais e parcelamentos (inclusive no cartão) lançados sozinhos nos meses abertos; alterar um fixo vale daqui em diante.
+- **Cartões:** fatura pelo total ou detalhada, com dia de fechamento.
+- **Espaços compartilhados:** convite por e-mail, papéis dono/editor/leitor; cada lançamento guarda quem criou, alterou e pagou (histórico no menu ⋯).
+- **No celular:** instala como app (PWA) e manda aviso diário dos vencimentos por notificação (Web Push).
+- **Conta:** criar conta com confirmação por e-mail, entrar, mostrar senha e esqueci minha senha.
+
 ## Estrutura
 
 ```
 src/Monetra.Api           controllers, autenticação e configuração
 src/Monetra.Application   commands, queries, handlers (MediatR), validators e responses
 src/Monetra.Domain        entidades, regras de negócio e contratos (interfaces dos repositórios)
-src/Monetra.Infra         DbContext, mapeamentos, migrations e repositórios
+src/Monetra.Infra         DbContext, mapeamentos, migrations, repositórios, e-mail e push
+src/Monetra.Importer      importador da planilha antiga
 src/Monetra.UnitTests     testes
-web/                    front-end
+web/                      front-end (React), com manifesto e service worker em web/public
+supabase/                 configuração e seed do Supabase local
+scripts/dev.sh            sobe o ambiente local inteiro
 ```
 
 ## Pré-requisitos
@@ -160,6 +173,14 @@ A API escolhe o envio pela configuração da seção `Email`:
 
 `App__BaseUrl` é a URL do site usada nos links dos e-mails (padrão `http://localhost:5173`).
 
+#### Avisos de vencimento (Web Push)
+
+Todo dia, a partir das 9h (horário de São Paulo), a API avisa quem ativou as notificações sobre contas que vencem ou atrasaram. O site pede a permissão em Configurações; ao sair da conta, os avisos daquele aparelho são desligados.
+
+- Em Development a API gera sozinha um par de chaves VAPID em `src/Monetra.Api/push-keys.local.json` (fora do git). Não precisa configurar nada.
+- Em produção, gere um par VAPID e configure `Push__PublicKey`, `Push__PrivateKey` e `Push__Subject` (um `mailto:` ou a URL do site). Sem as chaves, os avisos ficam desligados.
+- No iPhone, as notificações só funcionam com o site instalado na tela de início (Compartilhar › Adicionar à Tela de Início), e o site precisa estar em HTTPS.
+
 ### 4. Web
 
 ```bash
@@ -175,7 +196,7 @@ Abra `http://localhost:5173`. Em desenvolvimento, `/api` é encaminhado para a A
 
 ```bash
 dotnet test src/Monetra.sln
-cd web && npm run lint && npm run build
+cd web && npm run lint && npm run build   # o build também checa os tipos
 ```
 
 ## Dados pessoais
