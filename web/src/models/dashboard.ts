@@ -32,6 +32,14 @@ export interface DashboardTotals {
   monthsWithData: number
 }
 
+export interface DashboardCategory {
+  /** null = sem categoria */
+  categoryId: number | null
+  name: string
+  total: number
+  share: number
+}
+
 export interface Dashboard {
   fromYear: number
   fromMonth: number
@@ -45,6 +53,7 @@ export interface Dashboard {
   months: DashboardMonth[]
   groups: DashboardGroup[]
   topExpenses: DashboardTopExpense[]
+  categories: DashboardCategory[]
 }
 
 export interface Period {

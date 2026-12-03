@@ -4,6 +4,8 @@ export interface Card {
   name: string
   holder: string | null
   dueDay: number
+  /** Dia em que a fatura fecha (opcional). */
+  closingDay: number | null
   isThirdParty: boolean
   active: boolean
 }
@@ -13,5 +15,6 @@ export interface CardInput {
   name: string
   holder: string | null
   dueDay: number
+  closingDay: number | null
   isThirdParty: boolean
 }

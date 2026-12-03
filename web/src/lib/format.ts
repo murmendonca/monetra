@@ -81,3 +81,9 @@ export function daysBetween(from: string, to: string) {
   }
   return Math.round((utc(to) - utc(from)) / 86_400_000)
 }
+
+/** Campo de valor: só dígitos, vírgula e ponto (ex.: "1.234,56"). Letras e outros símbolos são descartados ao digitar. */
+export const onlyAmount = (value: string) => value.replace(/[^\d.,]/g, '')
+
+/** Campo de número inteiro (dia, parcelas, meses): só dígitos. */
+export const onlyDigits = (value: string) => value.replace(/\D/g, '')

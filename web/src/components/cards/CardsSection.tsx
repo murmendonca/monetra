@@ -42,7 +42,7 @@ export function CardsSection() {
                   {!card.active && <span className="shrink-0 rounded bg-slate-100 px-1.5 text-[11px] font-semibold text-slate-600">inativo</span>}
                 </span>
                 <span className="block truncate text-xs text-slate-500">
-                  {card.holder ? `${card.holder} · ` : ''}vence dia {card.dueDay}
+                  {card.holder ? `${card.holder} · ` : ''}{card.closingDay ? `fecha dia ${card.closingDay} · ` : ''}vence dia {card.dueDay}
                 </span>
               </button>
               {canEdit && (

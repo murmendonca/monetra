@@ -1,4 +1,8 @@
 import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useToast } from '@/hooks/useToast'
+import { useCards } from '@/hooks/useCards'
+import { monthService } from '@/services/monthService'
 import { Navigate, useParams } from 'react-router-dom'
 import { BillDetail } from '@/components/month/BillDetail'
 import { EntryForm, type EntrySubmission } from '@/components/month/EntryForm'
@@ -95,6 +99,13 @@ function OpenedMonth({
   const { data: categories = [] } = useCategories(active.id)
   const categoryActions = useCategoryActions(active.id)
   const [editor, setEditor] = useState<EditorState>(null)
+  const toast = useToast()
+  const { data: cards = [] } = useCards(active.id)
+  const closingDays = new Map(cards.flatMap((c) => (c.closingDay ? [[c.id, c.closingDay] as const] : [])))
+  const queryClient = useQueryClient()
+  // Excluídos aguardando o "Desfazer": somem da tela na hora e só vão para a API quando o aviso expira.
+  const [hidden, setHidden] = useState<ReadonlySet<number>>(new Set())
+  const entries = detail.entries.filter((e) => !hidden.has(e.id))
   // Encerrar a série do lançamento aberto: abre por cima da gaveta de edição.
   const [ending, setEnding] = useState<{ kind: 'recurrence'; item: Recurrence } | { kind: 'plan'; item: InstallmentPlan } | null>(null)
   const recurrences = useRecurrences(active.id)
@@ -166,8 +177,56 @@ function OpenedMonth({
   }
 
   function handleDelete(entry: Entry) {
-    if (window.confirm(`Excluir "${entry.description}"?`))
-      actions.deleteEntry.mutate(entry.id, { onSuccess: () => setEditor(null) })
+    setEditor(null)
+    const workspaceId = active.id
+    const restore = () =>
+      setHidden((current) => {
+        const next = new Set(current)
+        next.delete(entry.id)
+        return next
+      })
+    setHidden((current) => new Set(current).add(entry.id))
+    toast({
+      message: `"${entry.description}" excluído`,
+      action: { label: 'Desfazer', onClick: restore },
+      // Chama o serviço direto (e não a mutation da tela): precisa funcionar mesmo se a pessoa já saiu do mês.
+      onExpire: () =>
+        monthService
+          .deleteEntry(workspaceId, entry.id)
+          .then(() => queryClient.invalidateQueries({ queryKey: ['workspaces', workspaceId] }))
+          .catch((err: Error) => {
+            restore()
+            toast({ message: `Não deu para excluir "${entry.description}": ${err.message}` })
+          }),
+    })
+  }
+
+  function togglePaid(entry: Entry) {
+    const paid = entry.status !== 'Paid'
+    const income = entry.kind === 'Income'
+    actions.setPaid.mutate(
+      { entryId: entry.id, paid },
+      {
+        onSuccess: () =>
+          toast({
+            message: paid ? `"${entry.description}" ${income ? 'recebido' : 'pago'}` : `"${entry.description}" voltou a ficar em aberto`,
+            action: { label: 'Desfazer', onClick: () => actions.setPaid.mutate({ entryId: entry.id, paid: !paid }) },
+          }),
+      },
+    )
+  }
+
+  async function payAll(items: Entry[]) {
+    const income = items[0]?.kind === 'Income'
+    try {
+      await Promise.all(items.map((e) => actions.setPaid.mutateAsync({ entryId: e.id, paid: true })))
+      toast({
+        message: `${items.length} ${income ? 'entradas recebidas' : 'contas pagas'}`,
+        action: { label: 'Desfazer', onClick: () => items.forEach((e) => actions.setPaid.mutate({ entryId: e.id, paid: false })) },
+      })
+    } catch {
+      // O erro aparece no alerta do topo pelo estado da mutation.
+    }
   }
 
   function openEntry(entry: Entry) {
@@ -189,10 +248,11 @@ function OpenedMonth({
         <EntryList
           groups={groups}
           categories={categories}
-          entries={detail.entries}
+          entries={entries}
           readOnly={readOnly}
           busyEntryId={busyEntryId}
-          onTogglePaid={(entry) => actions.setPaid.mutate({ entryId: entry.id, paid: entry.status !== 'Paid' })}
+          onTogglePaid={togglePaid}
+          onPayAll={payAll}
           onEdit={openEntry}
           onDelete={handleDelete}
           onAdd={(groupId) => {
@@ -202,7 +262,7 @@ function OpenedMonth({
         />
 
         <div className="grid gap-5 md:grid-cols-2 xl:sticky xl:top-6 xl:grid-cols-1">
-          <UpcomingDue entries={detail.entries} readOnly={readOnly} onOpen={openEntry} />
+          <UpcomingDue entries={entries} readOnly={readOnly} onOpen={openEntry} />
           <MonthNotes monthId={detail.id} notes={detail.notes} readOnly={readOnly} actions={actions} />
         </div>
       </div>
@@ -255,7 +315,8 @@ function OpenedMonth({
           year={detail.year}
           month={detail.month}
           groups={groups}
-          bills={detail.entries.filter((e) => e.cardId !== null)}
+          bills={entries.filter((e) => e.cardId !== null)}
+          closingDays={closingDays}
           suggestions={[...new Set(detail.entries.map((e) => e.description))]}
           entry={editor?.mode === 'edit' ? editor.entry : undefined}
           defaultGroupId={editor?.mode === 'create' ? editor.groupId : undefined}

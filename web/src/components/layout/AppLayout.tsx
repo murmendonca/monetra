@@ -2,6 +2,7 @@ import type { ComponentType, SVGProps } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { CalendarIcon, HomeIcon, LogoutIcon, SettingsIcon } from '@/components/ui/icons'
 import { useAuth } from '@/hooks/useAuth'
+import { ToastProvider } from '@/contexts/ToastProvider'
 import { WorkspaceProvider } from '@/contexts/WorkspaceProvider'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { workspaceRoleLabel } from '@/models/workspace'
@@ -144,6 +145,7 @@ function BottomNav() {
 export function AppLayout() {
   return (
     <WorkspaceProvider>
+      <ToastProvider>
       <div className="min-h-full">
         <Sidebar />
         <div className="lg:pl-60">
@@ -154,6 +156,7 @@ export function AppLayout() {
         </div>
         <BottomNav />
       </div>
+      </ToastProvider>
     </WorkspaceProvider>
   )
 }

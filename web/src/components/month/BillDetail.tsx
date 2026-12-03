@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/Button'
 import { TextField } from '@/components/ui/TextField'
 import { CloseIcon } from '@/components/ui/icons'
 import type { MonthActions } from '@/hooks/useMonth'
-import { formatAmountInput, formatCurrency, formatDate, parseCurrency } from '@/lib/format'
+import { formatAmountInput, formatCurrency, formatDate, onlyAmount, onlyDigits, parseCurrency } from '@/lib/format'
 import type { Category, Entry } from '@/models/month'
 import { CategorySelect } from '@/components/ui/CategorySelect'
 
@@ -21,6 +21,10 @@ export function BillDetail({ bill, categories, readOnly, actions, onDelete }: Pr
   const categoryName = new Map(categories.map((c) => [c.id, c.name]))
   const detailed = bill.purchases.length > 0
   const purchasesTotal = bill.purchases.reduce((sum, p) => sum + p.amount, 0)
+  // Quanto da fatura foi para cada categoria (só compras detalhadas; "Sem categoria" por último).
+  const byCategory = [...bill.purchases.reduce((map, p) => map.set(p.categoryId, (map.get(p.categoryId) ?? 0) + p.amount), new Map<number | null, number>())]
+    .map(([id, total]) => ({ id, name: id !== null ? (categoryName.get(id) ?? 'Sem categoria') : 'Sem categoria', total }))
+    .sort((a, b) => Number(a.id === null) - Number(b.id === null) || b.total - a.total)
 
   return (
     <div className="space-y-5">
@@ -55,6 +59,28 @@ export function BillDetail({ bill, categories, readOnly, actions, onDelete }: Pr
       </div>
 
       {!detailed && !readOnly && <ManualTotal bill={bill} actions={actions} />}
+
+      {byCategory.length > 1 || (byCategory.length === 1 && byCategory[0].id !== null) ? (
+        <section>
+          <h3 className="mb-2 text-sm font-semibold text-slate-700">Por categoria</h3>
+          <ul className="space-y-2">
+            {byCategory.map((c) => (
+              <li key={c.id ?? 'none'}>
+                <div className="flex items-baseline justify-between gap-3 text-sm">
+                  <span className={`truncate ${c.id === null ? 'text-slate-500' : 'font-medium text-slate-800'}`}>{c.name}</span>
+                  <span className="shrink-0 font-semibold tabular-nums">{formatCurrency(c.total)}</span>
+                </div>
+                <div className="mt-1 h-1.5 rounded-full bg-slate-100">
+                  <div
+                    className={`h-full rounded-full ${c.id === null ? 'bg-slate-300' : 'bg-teal-500'}`}
+                    style={{ width: `${purchasesTotal > 0 ? (c.total / purchasesTotal) * 100 : 0}%` }}
+                  />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <section>
         <h3 className="mb-2 text-sm font-semibold text-slate-700">Compras {detailed && `(${bill.purchases.length})`}</h3>
@@ -125,7 +151,7 @@ function ManualTotal({ bill, actions }: { bill: Entry; actions: MonthActions }) 
 
   return (
     <form onSubmit={handleSubmit} className="flex items-end gap-2">
-      <TextField label="Total sem detalhar (R$)" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} placeholder="0,00" className="flex-1" />
+      <TextField label="Total sem detalhar (R$)" inputMode="decimal" value={value} onChange={(e) => setValue(onlyAmount(e.target.value))} placeholder="0,00" className="flex-1" />
       <Button type="submit" variant="secondary" loading={actions.updateEntry.isPending}>
         Salvar
       </Button>
@@ -172,10 +198,10 @@ function AddPurchaseForm({ bill, categories, actions }: { bill: Entry; categorie
           required
           inputMode="decimal"
           value={amount}
-          onChange={(e) => setAmount(e.target.value)}
+          onChange={(e) => setAmount(onlyAmount(e.target.value))}
           placeholder="0,00"
         />
-        <TextField label="Parcelas" type="number" min={1} max={480} inputMode="numeric" value={installments} onChange={(e) => setInstallments(e.target.value)} />
+        <TextField label="Parcelas" type="text" inputMode="numeric" pattern="[0-9]*" value={installments} onChange={(e) => setInstallments(onlyDigits(e.target.value))} />
       </div>
       <TextField label="Data da compra" type="date" value={date} onChange={(e) => setDate(e.target.value)} hint="opcional" />
       <CategorySelect categories={categories} value={categoryId} onChange={setCategoryId} />

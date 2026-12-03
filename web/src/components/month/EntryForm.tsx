@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { Alert } from '@/components/ui/Alert'
-import { formatAmountInput, formatCurrency, monthLabel, parseCurrency, shiftMonth } from '@/lib/format'
+import { formatAmountInput, formatCurrency, monthLabel, onlyAmount, onlyDigits, parseCurrency, shiftMonth } from '@/lib/format'
 import type { Category, Entry, EntryInput, EntryKind, Group, PurchaseInput } from '@/models/month'
 import type { TemplateData } from '@/models/templates'
 
@@ -24,16 +24,16 @@ interface EntryFormProps {
   groups: Group[]
   /** Faturas de cartão deste mês, para "Compra no cartão". */
   bills: Entry[]
+  /** Dia de fechamento por cartão (cardId → dia), para avisar quando a compra já vai para a próxima fatura. */
+  closingDays?: Map<number, number>
   /** Descrições já usadas no mês, sugeridas enquanto digita. */
   suggestions: string[]
   entry?: Entry
   defaultGroupId?: number
   error?: string
   onSubmit: (submission: EntrySubmission, keepOpen: boolean) => void
-  onDelete?: () => void
   /** Resumo da série (fixo/parcelamento) mostrado no topo da edição. */
   series?: ReactNode
-  deleting?: boolean
   /** Cria um grupo sem sair do formulário; sem isso, a opção "+ Novo grupo" não aparece. */
   onCreateGroup?: (name: string, kind: EntryKind) => Promise<Group>
   categories: Category[]
@@ -90,7 +90,7 @@ function Chip({ selected, onClick, children }: { selected: boolean; onClick: () 
 const inputClass =
   'block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-900 placeholder:text-slate-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/30'
 
-export function EntryForm({ formId, year, month, groups: baseGroups, bills, suggestions, entry, defaultGroupId, error, onSubmit, onDelete, deleting, onCreateGroup, categories: baseCategories, onCreateCategory, series }: EntryFormProps) {
+export function EntryForm({ formId, year, month, groups: baseGroups, bills, closingDays, suggestions, entry, defaultGroupId, error, onSubmit, onCreateGroup, categories: baseCategories, onCreateCategory, series }: EntryFormProps) {
   // Grupos criados aqui aparecem na hora, antes de a lista do servidor recarregar.
   const [createdGroups, setCreatedGroups] = useState<Group[]>([])
   const groups = [...baseGroups, ...createdGroups.filter((c) => !baseGroups.some((g) => g.id === c.id))]
@@ -127,6 +127,16 @@ export function EntryForm({ formId, year, month, groups: baseGroups, bills, sugg
   const monthCount = Math.max(1, Math.min(480, Number(monthsText) || 1))
   const isCard = kind === 'card'
   const allowsPaid = !editing && !isCard && repeat === 'once'
+
+  // Compra feita hoje, depois do fechamento da fatura deste mês: o certo é lançar na fatura do mês seguinte.
+  const selectedBill = bills.find((b) => b.id === billId)
+  const closingDay = selectedBill?.cardId ? closingDays?.get(selectedBill.cardId) : undefined
+  const [today] = useState(() => new Date())
+  const viewingCurrentMonth = today.getFullYear() === year && today.getMonth() + 1 === month
+  const closedWarning =
+    isCard && !editing && closingDay && viewingCurrentMonth && today.getDate() > closingDay
+      ? `A fatura ${selectedBill?.description} fechou dia ${closingDay}. Compras feitas a partir de agora entram na fatura de ${monthLabel(shiftMonth(year, month, 1).year, shiftMonth(year, month, 1).month).toLowerCase()}: abra o próximo mês para lançar lá.`
+      : null
 
   function preview() {
     if (parsedAmount === null) return null
@@ -207,7 +217,7 @@ export function EntryForm({ formId, year, month, groups: baseGroups, bills, sugg
             autoComplete="off"
             autoFocus={!editing}
             value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            onChange={(e) => setAmount(onlyAmount(e.target.value))}
             placeholder="0,00"
             className="w-full min-w-0 bg-transparent text-3xl font-bold tracking-tight text-slate-900 tabular-nums outline-none placeholder:text-slate-300"
           />
@@ -237,15 +247,18 @@ export function EntryForm({ formId, year, month, groups: baseGroups, bills, sugg
 
       {isCard ? (
         bills.length === 0 ? (
-          <p className="rounded-lg bg-amber-50 px-3 py-2.5 text-sm text-amber-900">Nenhuma fatura de cartão neste mês. Cadastre um cartão em “Cartões”.</p>
+          <p className="rounded-lg bg-amber-50 px-3 py-2.5 text-sm text-amber-900">Nenhuma fatura de cartão neste mês. Cadastre um cartão em Configurações › Cartões.</p>
         ) : (
-          <Chips label="Fatura">
-            {bills.map((b) => (
-              <Chip key={b.id} selected={b.id === billId} onClick={() => setBillId(b.id)}>
-                {b.description}
-              </Chip>
-            ))}
-          </Chips>
+          <>
+            <Chips label="Fatura">
+              {bills.map((b) => (
+                <Chip key={b.id} selected={b.id === billId} onClick={() => setBillId(b.id)}>
+                  {b.description}
+                </Chip>
+              ))}
+            </Chips>
+            {closedWarning && <p className="rounded-lg bg-amber-50 px-3 py-2.5 text-sm text-amber-900">{closedWarning}</p>}
+          </>
         )
       ) : (
         <Chips label="Grupo">
@@ -294,20 +307,19 @@ export function EntryForm({ formId, year, month, groups: baseGroups, bills, sugg
         </Chips>
       )}
 
-      <div className="grid gap-3 [&>div:first-child:not(:only-child)]:w-32">
+      <div className="grid gap-3">
         {!isCard && (
-          <div>
+          <div className="max-w-32">
             <label htmlFor={`${formId}-due`} className="mb-1 block text-sm font-medium text-slate-700">
               {kind === 'income' ? 'Entra dia' : 'Vence dia'}
             </label>
             <input
               id={`${formId}-due`}
-              type="number"
-              min={1}
-              max={31}
+              type="text"
               inputMode="numeric"
+              pattern="[0-9]*"
               value={dueDay}
-              onChange={(e) => setDueDay(e.target.value)}
+              onChange={(e) => setDueDay(onlyDigits(e.target.value))}
               placeholder="—"
               className={inputClass}
             />
@@ -345,12 +357,11 @@ export function EntryForm({ formId, year, month, groups: baseGroups, bills, sugg
               </label>
               <input
                 id={`${formId}-months`}
-                type="number"
-                min={1}
-                max={480}
+                type="text"
                 inputMode="numeric"
+                pattern="[0-9]*"
                 value={monthsText}
-                onChange={(e) => setMonthsText(e.target.value)}
+                onChange={(e) => setMonthsText(onlyDigits(e.target.value))}
                 className={inputClass.replace('w-full', 'w-20')}
               />
               <span className="text-sm text-slate-700">{monthCount === 1 ? 'mês' : 'meses'}</span>
@@ -367,12 +378,11 @@ export function EntryForm({ formId, year, month, groups: baseGroups, bills, sugg
             </label>
             <input
               id={`${formId}-parcels`}
-              type="number"
-              min={2}
-              max={480}
+              type="text"
               inputMode="numeric"
+              pattern="[0-9]*"
               value={parcels}
-              onChange={(e) => setParcels(e.target.value)}
+              onChange={(e) => setParcels(onlyDigits(e.target.value))}
               className={inputClass}
             />
           </div>
@@ -422,16 +432,6 @@ export function EntryForm({ formId, year, month, groups: baseGroups, bills, sugg
         </label>
       )}
 
-      {editing && onDelete && (
-        <button
-          type="button"
-          onClick={onDelete}
-          disabled={deleting}
-          className="min-h-11 w-full rounded-lg text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60"
-        >
-          {deleting ? 'Excluindo…' : 'Excluir lançamento'}
-        </button>
-      )}
     </form>
   )
 }

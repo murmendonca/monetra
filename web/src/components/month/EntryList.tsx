@@ -14,6 +14,8 @@ interface EntryListProps {
   readOnly: boolean
   busyEntryId: number | null
   onTogglePaid: (entry: Entry) => void
+  /** Marca como pagos/recebidos todos os em aberto de um grupo. */
+  onPayAll: (entries: Entry[]) => Promise<void>
   onEdit: (entry: Entry) => void
   onDelete: (entry: Entry) => void
   onAdd: (groupId?: number) => void
@@ -102,7 +104,7 @@ function context(entry: Entry, groupName: string | null) {
 // Colunas do desktop: descrição | vencimento | situação | valor | ações. Cabeçalho e linhas usam a mesma grade; os dados ocupam as 4 primeiras via subgrid.
 const columns = 'md:grid md:grid-cols-[minmax(0,1fr)_5rem_7.5rem_7.5rem_9.5rem] md:items-center'
 
-export function EntryList({ groups, categories, entries, readOnly, busyEntryId, onTogglePaid, onEdit, onDelete, onAdd }: EntryListProps) {
+export function EntryList({ groups, categories, entries, readOnly, busyEntryId, onTogglePaid, onPayAll, onEdit, onDelete, onAdd }: EntryListProps) {
   const [filter, setFilter] = useState<Filter>('all')
   const [groupBy, setGroupByState] = useState<GroupBy>(readGroupBy)
   const [query, setQuery] = useState('')
@@ -249,6 +251,7 @@ export function EntryList({ groups, categories, entries, readOnly, busyEntryId, 
           busyEntryId={busyEntryId}
           canAdd={!readOnly && groupBy === 'group' && filter === 'all' && !search}
           onTogglePaid={onTogglePaid}
+          onPayAll={onPayAll}
           onEdit={onEdit}
           onDelete={onDelete}
           onAdd={onAdd}
@@ -279,6 +282,7 @@ function SectionBlock({
   busyEntryId,
   canAdd,
   onTogglePaid,
+  onPayAll,
   onEdit,
   onDelete,
   onAdd,
@@ -292,11 +296,15 @@ function SectionBlock({
   busyEntryId: number | null
   canAdd: boolean
   onTogglePaid: (entry: Entry) => void
+  onPayAll: (entries: Entry[]) => Promise<void>
   onEdit: (entry: Entry) => void
   onDelete: (entry: Entry) => void
   onAdd: (groupId?: number) => void
 }) {
   const { group, all, items } = section
+  const [payingAll, setPayingAll] = useState(false)
+  // Só os que estão na tela (respeita filtro e busca) e ainda em aberto.
+  const openItems = items.filter((e) => e.status !== 'Paid')
   const isIncome = group?.kind === 'Income'
   const open = sum(all.filter((e) => e.status !== 'Paid'))
   const headingId = `section-${section.key}`
@@ -325,6 +333,19 @@ function SectionBlock({
             )}
           </p>
         </div>
+        {!readOnly && group && openItems.length > 1 && (
+          <button
+            onClick={async () => {
+              setPayingAll(true)
+              await onPayAll(openItems)
+              setPayingAll(false)
+            }}
+            disabled={payingAll}
+            className="min-h-8 shrink-0 rounded-lg px-2.5 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-50 disabled:opacity-60"
+          >
+            {payingAll ? (isIncome ? 'Recebendo…' : 'Pagando…') : isIncome ? 'Receber todos' : 'Pagar todos'}
+          </button>
+        )}
         <span className="shrink-0 text-right tabular-nums">
           <span className="font-semibold text-slate-900">{formatCurrency(sum(group ? all : items))}</span>
           {group && all.length > 0 && (
@@ -450,8 +471,12 @@ function EntryRow({
             {entry.cardId && <span className="tag shrink-0 rounded bg-violet-50 px-1.5 text-xs leading-5 font-semibold text-violet-700">cartão</span>}
             {categoryName && <span className="tag shrink-0 rounded bg-teal-50 px-1.5 text-xs leading-5 font-semibold text-teal-800">{categoryName}</span>}
           </span>
-          {/* No celular a situação e o vencimento entram aqui; no desktop eles têm colunas próprias. */}
-          <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-slate-500">
+          {/* No celular valor, situação e vencimento entram aqui (o nome fica com a largura toda); no desktop têm colunas próprias. */}
+          <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500">
+            <span className={`shrink-0 text-sm whitespace-nowrap tabular-nums md:hidden ${amountClass}`}>
+              {isIncome && !isPaid ? '+ ' : ''}
+              {formatCurrency(entry.amount)}
+            </span>
             <span className={`shrink-0 rounded-full px-1.5 font-semibold md:hidden ${situationClass[sit.tone]}`}>{sit.label}</span>
             {due && !isPaid && <span className="shrink-0 md:hidden">{due}</span>}
             {details && <span className="truncate">{details}</span>}
@@ -462,7 +487,7 @@ function EntryRow({
         <span className="hidden text-center md:block">
           <span className={`rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${situationClass[sit.tone]}`}>{sit.label}</span>
         </span>
-        <span className={`shrink-0 text-right whitespace-nowrap tabular-nums md:pr-4 ${amountClass}`}>
+        <span className={`hidden shrink-0 text-right whitespace-nowrap tabular-nums md:block md:pr-4 ${amountClass}`}>
           {isIncome && !isPaid ? '+ ' : ''}
           {formatCurrency(entry.amount)}
         </span>

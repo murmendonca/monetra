@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { CommitmentsPanel } from '@/components/templates/CommitmentsPanel'
 import { Dialog } from '@/components/ui/Dialog'
 import { BalanceChart } from '@/components/dashboard/BalanceChart'
+import { CategoryBreakdown } from '@/components/dashboard/CategoryBreakdown'
 import { CurrentMonthPanel } from '@/components/dashboard/CurrentMonthPanel'
 import { GroupBreakdown } from '@/components/dashboard/GroupBreakdown'
 import { IncomeExpenseChart } from '@/components/dashboard/IncomeExpenseChart'
@@ -111,6 +112,8 @@ export function DashboardPage() {
               <IncomeExpenseChart months={data.months} />
               <BalanceChart months={data.months} />
             </div>
+
+            <CategoryBreakdown categories={data.categories ?? []} />
 
             <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-2">
               <GroupBreakdown groups={data.groups} />

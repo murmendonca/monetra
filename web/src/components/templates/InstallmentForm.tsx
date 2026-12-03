@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/Button'
 import { CategorySelect } from '@/components/ui/CategorySelect'
 import { SelectField } from '@/components/ui/SelectField'
 import { TextField } from '@/components/ui/TextField'
-import { currentMonth, formatAmountInput, formatCurrency, parseCurrency } from '@/lib/format'
+import { currentMonth, formatAmountInput, formatCurrency, onlyAmount, onlyDigits, parseCurrency } from '@/lib/format'
 import { fromMonthInput, toMonthInput } from '@/lib/monthInput'
 import type { Category, Group } from '@/models/month'
 import type { InstallmentPlan } from '@/models/templates'
@@ -87,21 +87,21 @@ export function InstallmentForm({ groups, categories, plan, submitting, error, o
       <CategorySelect categories={categories} value={categoryId} onChange={setCategoryId} />
       <TextField label="Descrição" required maxLength={120} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Ex.: Geladeira" />
       <div className="grid grid-cols-2 gap-3">
-        <TextField label="Valor da parcela (R$)" required inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" />
-        <TextField label="Vence dia" type="number" min={1} max={31} inputMode="numeric" value={dueDay} onChange={(e) => setDueDay(e.target.value)} placeholder="opcional" />
+        <TextField label="Valor da parcela (R$)" required inputMode="decimal" value={amount} onChange={(e) => setAmount(onlyAmount(e.target.value))} placeholder="0,00" />
+        <TextField label="Vence dia" type="text" inputMode="numeric" pattern="[0-9]*" value={dueDay} onChange={(e) => setDueDay(onlyDigits(e.target.value))} placeholder="opcional" />
       </div>
       {!plan && (
         <>
           <div className="grid grid-cols-2 gap-3">
-            <TextField label="Total de parcelas" type="number" min={1} max={480} inputMode="numeric" required value={total} onChange={(e) => setTotal(e.target.value)} />
+            <TextField label="Total de parcelas" type="text" inputMode="numeric" pattern="[0-9]*" required value={total} onChange={(e) => setTotal(onlyDigits(e.target.value))} />
             <TextField
               label="Parcela atual"
-              type="number"
-              min={1}
+              type="text"
               inputMode="numeric"
+              pattern="[0-9]*"
               required
               value={firstNumber}
-              onChange={(e) => setFirstNumber(e.target.value)}
+              onChange={(e) => setFirstNumber(onlyDigits(e.target.value))}
               hint="Já em andamento? Ex.: 3"
             />
           </div>
@@ -123,7 +123,7 @@ export function InstallmentForm({ groups, categories, plan, submitting, error, o
         {plan ? 'Salvar alterações' : 'Criar parcelamento'}
       </Button>
       {onEnd && (
-        <Button type="button" variant="ghost" onClick={onEnd} className="w-full text-red-700 hover:bg-red-50">
+        <Button type="button" variant="danger-ghost" onClick={onEnd} className="w-full">
           Encerrar parcelamento (quitação)
         </Button>
       )}

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { CardsSection } from '@/components/cards/CardsSection'
 import { Alert } from '@/components/ui/Alert'
@@ -65,6 +65,12 @@ export function WorkspacesPage() {
   const selected: SectionId = sections.find(([id]) => id === hash.slice(1))?.[0] ?? 'todos'
   const shows = (id: SectionId) => selected === 'todos' || selected === id
   const select = (id: SectionId) => navigate({ hash: id === 'todos' ? '' : id }, { replace: true })
+  const filterRef = useRef<HTMLDivElement>(null)
+
+  // No celular a fileira rola: mantém o filtro escolhido à vista (ex.: chegando por /cartoes).
+  useEffect(() => {
+    filterRef.current?.querySelector('[aria-checked="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [selected])
 
   return (
     <div className="space-y-6">
@@ -74,7 +80,12 @@ export function WorkspacesPage() {
       </div>
 
       {/* Filtro: "Todos" mostra a página inteira; os demais, só aquele bloco. No celular rola na horizontal. */}
-      <div role="radiogroup" aria-label="Mostrar nas configurações" className="-mx-4 flex gap-2 overflow-x-auto px-4 py-1 sm:-mx-1 sm:px-1">
+      <div
+        ref={filterRef}
+        role="radiogroup"
+        aria-label="Mostrar nas configurações"
+        className="-mx-4 flex scroll-px-4 gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none] sm:-mx-1 sm:px-1 [&::-webkit-scrollbar]:hidden"
+      >
         {sections.map(([id, label]) => (
           <button
             key={id}
