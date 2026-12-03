@@ -7,6 +7,9 @@ public record DashboardMonthResponse(int Year, int Month, bool HasData, decimal 
 
 public record DashboardGroupResponse(int GroupId, string Name, decimal Total, decimal Share, decimal MonthlyAverage);
 
+/// <summary>Gasto por categoria; CategoryId nulo agrupa o que ficou sem categoria.</summary>
+public record DashboardCategoryResponse(int? CategoryId, string Name, decimal Total, decimal Share);
+
 public record DashboardTopExpenseResponse(string Description, string GroupName, decimal Total, int Months);
 
 public record DashboardTotalsResponse(
@@ -30,11 +33,15 @@ public record DashboardResponse(
     DashboardTotalsResponse Totals,
     IReadOnlyList<DashboardMonthResponse> Months,
     IReadOnlyList<DashboardGroupResponse> Groups,
-    IReadOnlyList<DashboardTopExpenseResponse> TopExpenses)
+    IReadOnlyList<DashboardTopExpenseResponse> TopExpenses,
+    IReadOnlyList<DashboardCategoryResponse> Categories)
 {
+    public const string UncategorizedName = "Sem categoria";
+
     public const int TopExpensesCount = 8;
 
-    public static DashboardResponse Build(DateOnly from, DateOnly to, (DateOnly First, DateOnly Last)? available, IReadOnlyList<EntryFact> facts)
+    public static DashboardResponse Build(DateOnly from, DateOnly to, (DateOnly First, DateOnly Last)? available, IReadOnlyList<EntryFact> facts,
+        IReadOnlyList<CategoryFact>? categoryFacts = null)
     {
         var months = new List<DashboardMonthResponse>();
         for (var reference = from; reference <= to; reference = reference.AddMonths(1))
@@ -76,6 +83,21 @@ public record DashboardResponse(
             .Take(TopExpensesCount)
             .ToList();
 
+        var categorized = categoryFacts ?? [];
+        var categoryTotal = categorized.Sum(f => f.Amount);
+        var categories = categorized
+            .GroupBy(f => f.CategoryId)
+            .Select(g => new DashboardCategoryResponse(
+                g.Key,
+                g.Key is null ? UncategorizedName : g.First().CategoryName ?? UncategorizedName,
+                g.Sum(f => f.Amount),
+                categoryTotal == 0 ? 0 : Math.Round(g.Sum(f => f.Amount) / categoryTotal, 4)))
+            .Where(c => c.Total > 0)
+            // "Sem categoria" vai sempre por último, para não esconder as categorias de verdade.
+            .OrderBy(c => c.CategoryId is null)
+            .ThenByDescending(c => c.Total)
+            .ToList();
+
         var totals = new DashboardTotalsResponse(
             totalIncome,
             totalExpense,
@@ -87,6 +109,6 @@ public record DashboardResponse(
         return new DashboardResponse(
             from.Year, from.Month, to.Year, to.Month,
             available?.First.Year, available?.First.Month, available?.Last.Year, available?.Last.Month,
-            totals, months, groups, topExpenses);
+            totals, months, groups, topExpenses, categories);
     }
 }

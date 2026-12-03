@@ -20,6 +20,9 @@ public class Card : Entity<int>
 
     public int DueDay { get; private set; }
 
+    /// <summary>Dia em que a fatura fecha (opcional). Compra depois dele cai na fatura do mês seguinte.</summary>
+    public int? ClosingDay { get; private set; }
+
     /// <summary>Cartão de outra pessoa, usado por você (a despesa pode ser reembolsada).</summary>
     public bool IsThirdParty { get; private set; }
 
@@ -39,6 +42,14 @@ public class Card : Entity<int>
         Set(group, name, holder, dueDay, isThirdParty);
 
     public void SetActive(bool active) => Active = active;
+
+    public void SetClosingDay(int? closingDay)
+    {
+        if (closingDay is < 1 or > 31)
+            throw new DomainException("O dia de fechamento deve estar entre 1 e 31.");
+
+        ClosingDay = closingDay;
+    }
 
     private void Set(Group group, string name, string? holder, int dueDay, bool isThirdParty)
     {

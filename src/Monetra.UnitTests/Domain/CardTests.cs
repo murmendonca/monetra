@@ -163,4 +163,18 @@ public class CardTests
         Assert.Equal(200m, response.UndetailedAmount);
         Assert.Equal("Mercado", Assert.Single(response.Purchases).Description);
     }
+
+    [Fact(DisplayName = "Dia de fechamento é opcional e precisa estar entre 1 e 31")]
+    public void ClosingDay_Validated()
+    {
+        var card = new Card(MonthTests.NewGroup(EntryKind.Expense, id: 4, name: "Cartões"), "Nubank", "Eu", 10, isThirdParty: false);
+
+        card.SetClosingDay(3);
+        Assert.Equal(3, card.ClosingDay);
+
+        card.SetClosingDay(null);
+        Assert.Null(card.ClosingDay);
+
+        Assert.Throws<DomainException>(() => card.SetClosingDay(32));
+    }
 }

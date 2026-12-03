@@ -38,6 +38,10 @@ namespace Monetra.Infra.Migrations
                         .HasDefaultValue(true)
                         .HasColumnName("active");
 
+                    b.Property<int?>("ClosingDay")
+                        .HasColumnType("integer")
+                        .HasColumnName("closing_day");
+
                     b.Property<DateTime>("CreatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")

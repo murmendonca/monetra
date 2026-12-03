@@ -68,4 +68,23 @@ public class DashboardTests
         Assert.Equal(2, top[0].Months);
         Assert.Equal("Nubank", top[1].Description);
     }
+
+    [Fact(DisplayName = "Gasto por categoria soma os pedaços, do maior para o menor, com \"Sem categoria\" por último")]
+    public void Categories_SumAndOrder()
+    {
+        var categoryFacts = new List<CategoryFact>
+        {
+            new(null, null, 900m),
+            new(1, "Mercado", 300m),
+            new(2, "Saúde", 500m),
+            new(1, "Mercado", 300m),
+        };
+
+        var categories = DashboardResponse.Build(Oct, Nov, null, [], categoryFacts).Categories;
+
+        Assert.Equal(["Mercado", "Saúde", "Sem categoria"], categories.Select(c => c.Name));
+        Assert.Equal(600m, categories[0].Total);
+        Assert.Equal(0.3m, categories[0].Share);
+        Assert.Null(categories[2].CategoryId);
+    }
 }

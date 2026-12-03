@@ -35,6 +35,7 @@ public class UpdateCardCommandHandler(
             return Result.Failure<CardResponse>("Grupo não encontrado.");
 
         card.Update(group, command.Name, command.Holder, command.DueDay, command.IsThirdParty);
+        card.SetClosingDay(command.ClosingDay);
 
         var today = BusinessCalendar.Today(timeProvider);
         foreach (var bill in await entryGenerator.PendingBillsAsync(card, MonthMath.FirstDay(today.Year, today.Month), ct))

@@ -32,6 +32,7 @@ public class CreateCardCommandHandler(
             return Result.Failure<CardResponse>("Grupo não encontrado.");
 
         var card = new Card(group, command.Name, command.Holder, command.DueDay, command.IsThirdParty);
+        card.SetClosingDay(command.ClosingDay);
         await cardRepository.AddAsync(card, ct);
 
         var today = BusinessCalendar.Today(timeProvider);

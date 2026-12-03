@@ -14,6 +14,7 @@ public class CardMap : IEntityTypeConfiguration<Card>
         builder.Property(c => c.Name).IsRequired().HasMaxLength(Card.NameMaxLength);
         builder.Property(c => c.Holder).HasMaxLength(Card.HolderMaxLength);
         builder.Property(c => c.DueDay).IsRequired();
+        builder.Property(c => c.ClosingDay);
         builder.Property(c => c.Active).IsRequired().HasDefaultValue(true);
         builder.MapAuditColumns<Card, int>();
 

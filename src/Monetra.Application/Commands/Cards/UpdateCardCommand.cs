@@ -17,5 +17,8 @@ public class UpdateCardCommand : BaseCommand<CardResponse>
     public string Name { get; set; } = string.Empty;
     public string? Holder { get; set; }
     public int DueDay { get; set; }
+
+    /// <summary>Dia de fechamento da fatura (opcional).</summary>
+    public int? ClosingDay { get; set; }
     public bool IsThirdParty { get; set; }
 }
