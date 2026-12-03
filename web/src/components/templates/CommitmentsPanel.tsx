@@ -27,6 +27,8 @@ const dialogTitles = {
   'end-plan': () => 'Encerrar parcelamento',
 }
 
+const FORM_ID = 'commitment-form'
+
 /** Lista completa de fixos mensais e parcelamentos, com criar, editar e encerrar. Abre numa gaveta a partir do Início. */
 export function CommitmentsPanel() {
   const { active } = useWorkspace()
@@ -42,9 +44,13 @@ export function CommitmentsPanel() {
 
   const mutation =
     dialog?.kind === 'recurrence'
-      ? dialog.item ? actions.updateRecurrence : actions.createRecurrence
+      ? dialog.item
+        ? actions.updateRecurrence
+        : actions.createRecurrence
       : dialog?.kind === 'plan'
-        ? dialog.item ? actions.updatePlan : actions.createPlan
+        ? dialog.item
+          ? actions.updatePlan
+          : actions.createPlan
         : dialog?.kind === 'end-recurrence'
           ? actions.endRecurrence
           : actions.endPlan
@@ -53,6 +59,27 @@ export function CommitmentsPanel() {
     Object.values(actions).forEach((a) => a.reset())
     setDialog(state)
   }
+
+  // Botões no rodapé fixo do modal: sempre à vista, sem rolar o formulário até o fim.
+  const editing = dialog?.kind === 'recurrence' || dialog?.kind === 'plan' ? dialog.item : undefined
+  const onEnd =
+    dialog?.kind === 'recurrence' && dialog.item?.active
+      ? () => openDialog({ kind: 'end-recurrence', item: dialog.item! })
+      : dialog?.kind === 'plan' && dialog.item && !dialog.item.finished && !dialog.item.endedEarly
+        ? () => openDialog({ kind: 'end-plan', item: dialog.item! })
+        : undefined
+  const footer = (dialog?.kind === 'recurrence' || dialog?.kind === 'plan') && (
+    <>
+      {onEnd && (
+        <Button type="button" variant="danger-ghost" onClick={onEnd}>
+          Encerrar
+        </Button>
+      )}
+      <Button type="submit" form={FORM_ID} loading={mutation.isPending} className="flex-1">
+        {editing ? 'Salvar alterações' : dialog.kind === 'recurrence' ? 'Criar fixo mensal' : 'Criar parcelamento'}
+      </Button>
+    </>
+  )
 
   const activeRecurrences = recurrences.data?.filter((r) => r.active) ?? []
   const endedRecurrences = recurrences.data?.filter((r) => !r.active) ?? []
@@ -67,7 +94,13 @@ export function CommitmentsPanel() {
 
       <Card
         title="Fixos mensais"
-        actions={canEdit && <Button variant="secondary" onClick={() => openDialog({ kind: 'recurrence' })}>+ Novo</Button>}
+        actions={
+          canEdit && (
+            <Button variant="secondary" onClick={() => openDialog({ kind: 'recurrence' })}>
+              + Novo
+            </Button>
+          )
+        }
       >
         <p className="-mt-2 mb-2 text-sm text-slate-600">
           <strong className="tabular-nums">{formatCurrency(monthlyFixed)}</strong> em despesas fixas por mês
@@ -93,7 +126,13 @@ export function CommitmentsPanel() {
 
       <Card
         title="Parcelamentos"
-        actions={canEdit && <Button variant="secondary" onClick={() => openDialog({ kind: 'plan' })}>+ Novo</Button>}
+        actions={
+          canEdit && (
+            <Button variant="secondary" onClick={() => openDialog({ kind: 'plan' })}>
+              + Novo
+            </Button>
+          )
+        }
       >
         <p className="-mt-2 mb-2 text-sm text-slate-600">
           <strong className="tabular-nums">{formatCurrency(remainingDebt)}</strong> ainda a pagar
@@ -115,11 +154,20 @@ export function CommitmentsPanel() {
                     </span>
                   </button>
                   <div className="shrink-0 text-right">
-                    <span className="block font-semibold tabular-nums">{p.paidInstallments}/{p.totalInstallments}</span>
+                    <span className="block font-semibold tabular-nums">
+                      {p.paidInstallments}/{p.totalInstallments}
+                    </span>
                     <span className="block text-xs text-slate-500 tabular-nums">faltam {formatCurrency(p.remainingAmount)}</span>
                   </div>
                 </div>
-                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label={`${p.description}: ${percent}% pago`}>
+                <div
+                  className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100"
+                  role="progressbar"
+                  aria-valuenow={percent}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-label={`${p.description}: ${percent}% pago`}
+                >
                   <div className="h-full rounded-full bg-brand-600" style={{ width: `${percent}%` }} />
                 </div>
               </li>
@@ -128,20 +176,15 @@ export function CommitmentsPanel() {
         </ul>
       </Card>
 
-      <Dialog open={dialog !== null} title={dialog ? dialogTitles[dialog.kind]('item' in dialog && !!dialog.item) : ''} onClose={close}>
+      <Dialog open={dialog !== null} title={dialog ? dialogTitles[dialog.kind]('item' in dialog && !!dialog.item) : ''} onClose={close} footer={footer}>
         {dialog?.kind === 'recurrence' && (
           <RecurrenceForm
             groups={groups}
             categories={categories}
             recurrence={dialog.item}
-            onEnd={dialog.item?.active ? () => openDialog({ kind: 'end-recurrence', item: dialog.item! }) : undefined}
-            submitting={mutation.isPending}
+            formId={FORM_ID}
             error={mutation.error?.message}
-            onSubmit={(v) =>
-              dialog.item
-                ? actions.updateRecurrence.mutate({ id: dialog.item.id, data: v }, done)
-                : actions.createRecurrence.mutate(v, done)
-            }
+            onSubmit={(v) => (dialog.item ? actions.updateRecurrence.mutate({ id: dialog.item.id, data: v }, done) : actions.createRecurrence.mutate(v, done))}
           />
         )}
         {dialog?.kind === 'plan' && (
@@ -149,14 +192,9 @@ export function CommitmentsPanel() {
             groups={groups}
             categories={categories}
             plan={dialog.item}
-            onEnd={dialog.item && !dialog.item.finished && !dialog.item.endedEarly ? () => openDialog({ kind: 'end-plan', item: dialog.item! }) : undefined}
-            submitting={mutation.isPending}
+            formId={FORM_ID}
             error={mutation.error?.message}
-            onSubmit={(v) =>
-              dialog.item
-                ? actions.updatePlan.mutate({ id: dialog.item.id, data: v }, done)
-                : actions.createPlan.mutate(v, done)
-            }
+            onSubmit={(v) => (dialog.item ? actions.updatePlan.mutate({ id: dialog.item.id, data: v }, done) : actions.createPlan.mutate(v, done))}
           />
         )}
         {dialog?.kind === 'end-recurrence' && (

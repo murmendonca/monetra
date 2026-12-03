@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react'
 import { Alert } from '@/components/ui/Alert'
-import { Button } from '@/components/ui/Button'
 import { CategorySelect } from '@/components/ui/CategorySelect'
 import { SelectField } from '@/components/ui/SelectField'
 import { TextField } from '@/components/ui/TextField'
@@ -21,13 +20,13 @@ interface Props {
   groups: Group[]
   categories: Category[]
   recurrence?: Recurrence
-  submitting: boolean
+  /** id do <form>: os botões ficam no rodapé fixo do modal. */
+  formId: string
   error?: string
-  onEnd?: () => void
   onSubmit: (values: RecurrenceFormValues) => void
 }
 
-export function RecurrenceForm({ groups, categories, recurrence, submitting, error, onSubmit, onEnd }: Props) {
+export function RecurrenceForm({ groups, categories, recurrence, formId, error, onSubmit }: Props) {
   const now = currentMonth()
   const activeGroups = groups.filter((g) => g.active || g.id === recurrence?.groupId)
   const [groupId, setGroupId] = useState(recurrence?.groupId ?? activeGroups.find((g) => g.kind === 'Expense')?.id ?? 0)
@@ -65,7 +64,7 @@ export function RecurrenceForm({ groups, categories, recurrence, submitting, err
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form id={formId} onSubmit={handleSubmit} className="space-y-4">
       {(localError || error) && <Alert>{localError ?? error}</Alert>}
       <SelectField label="Grupo" value={groupId} onChange={(e) => setGroupId(Number(e.target.value))}>
         {activeGroups.map((g) => (
@@ -78,17 +77,18 @@ export function RecurrenceForm({ groups, categories, recurrence, submitting, err
       <TextField label="Descrição" required maxLength={120} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Ex.: Aluguel" />
       <div className="grid grid-cols-2 gap-3">
         <TextField label="Valor mensal (R$)" required inputMode="decimal" value={amount} onChange={(e) => setAmount(onlyAmount(e.target.value))} placeholder="0,00" />
-        <TextField label="Vence dia" type="text" inputMode="numeric" pattern="[0-9]*" value={dueDay} onChange={(e) => setDueDay(onlyDigits(e.target.value))} placeholder="opcional" />
+        <TextField
+          label="Vence dia"
+          type="text"
+          inputMode="numeric"
+          pattern="[0-9]*"
+          value={dueDay}
+          onChange={(e) => setDueDay(onlyDigits(e.target.value))}
+          placeholder="opcional"
+        />
       </div>
       {!recurrence && (
-        <TextField
-          label="A partir de"
-          type="month"
-          required
-          value={start}
-          onChange={(e) => setStart(e.target.value)}
-          hint="Também entra nos meses já abertos a partir deste."
-        />
+        <TextField label="A partir de" type="month" required value={start} onChange={(e) => setStart(e.target.value)} hint="Também entra nos meses já abertos a partir deste." />
       )}
       {!recurrence && (
         <TextField
@@ -111,14 +111,6 @@ export function RecurrenceForm({ groups, categories, recurrence, submitting, err
             <span className="block text-slate-500">Meses abertos a partir do atual. Os já pagos não mudam.</span>
           </span>
         </label>
-      )}
-      <Button type="submit" loading={submitting} className="w-full">
-        {recurrence ? 'Salvar alterações' : 'Criar fixo mensal'}
-      </Button>
-      {onEnd && (
-        <Button type="button" variant="danger-ghost" onClick={onEnd} className="w-full">
-          Encerrar este fixo
-        </Button>
       )}
     </form>
   )
