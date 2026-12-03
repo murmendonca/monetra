@@ -10,6 +10,8 @@ const authErrorMessages: Record<string, string> = {
   'Invalid login credentials': 'E-mail ou senha incorretos.',
   'Email not confirmed': 'Confirme seu e-mail antes de entrar. Verifique sua caixa de entrada.',
   'User already registered': 'Já existe uma conta com este e-mail.',
+  'New password should be different from the old password.': 'A nova senha precisa ser diferente da atual.',
+  'Auth session missing!': 'O link expirou ou já foi usado. Peça um novo.',
 }
 
 function translate(message: string) {
@@ -46,6 +48,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         })
         if (error) throw new Error(translate(error.message))
         return { needsConfirmation: !data.session }
+      },
+      async requestPasswordReset(email) {
+        const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/redefinir-senha` })
+        if (error) throw new Error(translate(error.message))
+      },
+      async updatePassword(password) {
+        const { error } = await supabase.auth.updateUser({ password })
+        if (error) throw new Error(translate(error.message))
       },
       async signOut() {
         // Antes de perder o token: outra pessoa pode entrar neste aparelho e não deve receber os avisos desta conta.

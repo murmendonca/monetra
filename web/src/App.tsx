@@ -1,7 +1,9 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { RedirectIfAuthenticated, RequireAuth } from '@/guards/RequireAuth'
+import { ForgotPasswordPage } from '@/pages/auth/ForgotPasswordPage'
 import { LoginPage } from '@/pages/auth/LoginPage'
+import { ResetPasswordPage } from '@/pages/auth/ResetPasswordPage'
 import { SignUpPage } from '@/pages/auth/SignUpPage'
 import { CurrentMonthRedirect, MonthPage } from '@/pages/month/MonthPage'
 import { DashboardPage } from '@/pages/dashboard/DashboardPage'
@@ -12,10 +14,13 @@ export default function App() {
   return (
     <Routes>
       <Route path="/convite/:token" element={<InvitePage />} />
+      {/* Fora das guardas: o link do e-mail já chega com a sessão de recuperação. */}
+      <Route path="/redefinir-senha" element={<ResetPasswordPage />} />
 
       <Route element={<RedirectIfAuthenticated />}>
         <Route path="/entrar" element={<LoginPage />} />
         <Route path="/cadastro" element={<SignUpPage />} />
+        <Route path="/esqueci-senha" element={<ForgotPasswordPage />} />
       </Route>
 
       <Route element={<RequireAuth />}>

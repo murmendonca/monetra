@@ -1,4 +1,5 @@
 import type { ComponentType, SVGProps } from 'react'
+import { Logo } from '@/components/ui/Logo'
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { CalendarIcon, HomeIcon, LogoutIcon, SettingsIcon } from '@/components/ui/icons'
 import { useAuth } from '@/hooks/useAuth'
@@ -60,7 +61,7 @@ function Sidebar() {
 
   return (
     <aside className="fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r border-slate-200 bg-white px-3 py-5 lg:flex">
-      <span className="px-3 text-xl font-bold tracking-tight text-brand-700">Monetra</span>
+      <Logo size="sm" className="px-3" />
 
       <div className="mt-5 px-1">
         <WorkspaceSwitcher id="workspace-switcher-side" className="w-full" />
@@ -92,7 +93,12 @@ function Sidebar() {
           {initial}
         </span>
         <span className="min-w-0 flex-1 truncate text-sm text-slate-700">{me.displayName}</span>
-        <button onClick={signOut} aria-label="Sair" title="Sair" className="flex size-9 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900">
+        <button
+          onClick={signOut}
+          aria-label="Sair"
+          title="Sair"
+          className="flex size-9 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+        >
           <LogoutIcon className="size-[18px]" />
         </button>
       </div>
@@ -106,7 +112,7 @@ function MobileHeader() {
   return (
     <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/95 backdrop-blur lg:hidden">
       <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2.5">
-        <span className="text-lg font-bold tracking-tight text-brand-700">Monetra</span>
+        <Logo size="sm" className="shrink-0" />
         <WorkspaceSwitcher id="workspace-switcher-top" className="flex-1 sm:max-w-56 sm:flex-none" />
         <button onClick={signOut} className="ml-auto min-h-10 shrink-0 rounded-lg px-3 text-sm text-slate-700 hover:bg-slate-100">
           Sair
@@ -146,16 +152,16 @@ export function AppLayout() {
   return (
     <WorkspaceProvider>
       <ToastProvider>
-      <div className="min-h-full">
-        <Sidebar />
-        <div className="lg:pl-60">
-          <MobileHeader />
-          <main className="mx-auto max-w-6xl px-4 pt-5 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] sm:pt-6 lg:px-8 lg:pb-10">
-            <Outlet />
-          </main>
+        <div className="min-h-full">
+          <Sidebar />
+          <div className="lg:pl-60">
+            <MobileHeader />
+            <main className="mx-auto max-w-6xl px-4 pt-5 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] sm:pt-6 lg:px-8 lg:pb-10">
+              <Outlet />
+            </main>
+          </div>
+          <BottomNav />
         </div>
-        <BottomNav />
-      </div>
       </ToastProvider>
     </WorkspaceProvider>
   )
