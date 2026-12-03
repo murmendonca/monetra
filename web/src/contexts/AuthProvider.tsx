@@ -1,6 +1,7 @@
 import type { Session } from '@supabase/supabase-js'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { queryClient } from '@/lib/queryClient'
+import { disablePushOnThisDevice } from '@/hooks/usePushNotifications'
 import { supabase } from '@/lib/supabase'
 
 import { AuthContext, type AuthContextValue } from './authContext'
@@ -47,6 +48,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return { needsConfirmation: !data.session }
       },
       async signOut() {
+        // Antes de perder o token: outra pessoa pode entrar neste aparelho e não deve receber os avisos desta conta.
+        await disablePushOnThisDevice()
         await supabase.auth.signOut()
         queryClient.clear()
       },

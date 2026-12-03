@@ -27,6 +27,23 @@ function toInput(subscription: PushSubscription) {
   return { endpoint: subscription.endpoint, p256dh: json.keys?.p256dh ?? '', auth: json.keys?.auth ?? '' }
 }
 
+/**
+ * Desliga os avisos neste aparelho (usado ao sair da conta). Cancela a inscrição no navegador mesmo se a API falhar:
+ * nesse caso o servidor descobre no próximo envio (o endereço passa a responder "não existe") e apaga o registro.
+ */
+export async function disablePushOnThisDevice() {
+  if (!supported()) return
+  try {
+    const reg = await navigator.serviceWorker.getRegistration()
+    const subscription = await reg?.pushManager.getSubscription()
+    if (!subscription) return
+    await Promise.race([pushService.remove(subscription.endpoint).catch(() => {}), new Promise((resolve) => setTimeout(resolve, 3000))])
+    await subscription.unsubscribe()
+  } catch {
+    // Sair da conta nunca pode travar por causa dos avisos.
+  }
+}
+
 export function usePushNotifications() {
   const [state, setState] = useState<PushState>('loading')
   const [publicKey, setPublicKey] = useState<string | null>(null)
