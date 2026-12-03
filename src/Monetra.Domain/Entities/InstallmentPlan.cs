@@ -7,7 +7,7 @@ namespace Monetra.Domain.Entities;
 /// Compra, empréstimo ou imposto parcelado (ou um recebimento parcelado). Cada mês coberto recebe a parcela
 /// correspondente como lançamento, exibida como "n/total".
 /// </summary>
-public class InstallmentPlan : Entity<int>
+public class InstallmentPlan : Entity<int>, IUserAudited
 {
     public const int MaxInstallments = 480;
 
@@ -36,6 +36,9 @@ public class InstallmentPlan : Entity<int>
     public int? CategoryId { get; private set; }
     public Group? Group { get; private set; }
     public Card? Card { get; private set; }
+
+    /// <summary>Quem fez a última alteração (preenchido ao salvar).</summary>
+    public Guid UpdatedBy { get; private set; }
 
     private InstallmentPlan()
     { }
@@ -130,4 +133,12 @@ public class InstallmentPlan : Entity<int>
         DueDay = dueDay;
         Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
     }
+
+    void IUserAudited.StampCreatedBy(Guid userId)
+    {
+        if (CreatedBy == Guid.Empty)
+            CreatedBy = userId;
+    }
+
+    void IUserAudited.StampUpdatedBy(Guid userId) => UpdatedBy = userId;
 }

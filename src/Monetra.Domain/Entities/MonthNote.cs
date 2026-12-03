@@ -3,7 +3,7 @@ using Monetra.Domain.Exceptions;
 namespace Monetra.Domain.Entities;
 
 /// <summary>Anotação livre de um mês (lembretes, simulações, combinados). Um mês pode ter várias.</summary>
-public class MonthNote : Entity<int>
+public class MonthNote : Entity<int>, IUserAudited
 {
     public const int TitleMaxLength = 120;
     public const int ContentMaxLength = 4000;
@@ -46,4 +46,12 @@ public class MonthNote : Entity<int>
         UpdatedBy = userId;
         MarkUpdated(DateTime.UtcNow);
     }
+
+    void IUserAudited.StampCreatedBy(Guid userId)
+    {
+        if (CreatedBy == Guid.Empty)
+            CreatedBy = userId;
+    }
+
+    void IUserAudited.StampUpdatedBy(Guid userId) => UpdatedBy = userId;
 }

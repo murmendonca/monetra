@@ -7,13 +7,17 @@ namespace Monetra.Domain.Entities;
 /// É independente do grupo, que diz onde o lançamento aparece no mês (ex.: compra de farmácia no grupo
 /// Cartões com categoria Saúde).
 /// </summary>
-public class Category : Entity<int>
+public class Category : Entity<int>, IUserAudited
 {
     public const int NameMaxLength = 60;
 
     public int WorkspaceId { get; private set; }
     public string Name { get; private set; } = string.Empty;
     public bool Active { get; private set; } = true;
+
+    /// <summary>Quem criou e quem fez a última alteração (preenchidos ao salvar; vazios em registros antigos).</summary>
+    public Guid? CreatedBy { get; private set; }
+    public Guid? UpdatedBy { get; private set; }
 
     private Category()
     { }
@@ -59,4 +63,8 @@ public class Category : Entity<int>
 
         return trimmed;
     }
+
+    void IUserAudited.StampCreatedBy(Guid userId) => CreatedBy ??= userId;
+
+    void IUserAudited.StampUpdatedBy(Guid userId) => UpdatedBy = userId;
 }

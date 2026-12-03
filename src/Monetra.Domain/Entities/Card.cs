@@ -6,7 +6,7 @@ namespace Monetra.Domain.Entities;
 /// Cartão de crédito. Em cada mês aberto vira uma fatura (lançamento do grupo do cartão) que pode ser
 /// informada pelo total ou detalhada por compras.
 /// </summary>
-public class Card : Entity<int>
+public class Card : Entity<int>, IUserAudited
 {
     public const int NameMaxLength = 60;
     public const int HolderMaxLength = 60;
@@ -28,6 +28,10 @@ public class Card : Entity<int>
 
     public bool Active { get; private set; } = true;
     public Group? Group { get; private set; }
+
+    /// <summary>Quem criou e quem fez a última alteração (preenchidos ao salvar; vazios em registros antigos).</summary>
+    public Guid? CreatedBy { get; private set; }
+    public Guid? UpdatedBy { get; private set; }
 
     private Card()
     { }
@@ -78,4 +82,8 @@ public class Card : Entity<int>
         DueDay = dueDay;
         IsThirdParty = isThirdParty;
     }
+
+    void IUserAudited.StampCreatedBy(Guid userId) => CreatedBy ??= userId;
+
+    void IUserAudited.StampUpdatedBy(Guid userId) => UpdatedBy = userId;
 }

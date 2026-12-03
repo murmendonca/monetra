@@ -6,7 +6,7 @@ namespace Monetra.Domain.Entities;
 /// Lançamento que se repete todo mês (aluguel, escola, salário...). Ao abrir um mês, vira um lançamento
 /// pendente com os dados atuais do modelo. Alterar o modelo não muda meses já lançados.
 /// </summary>
-public class Recurrence : Entity<int>
+public class Recurrence : Entity<int>, IUserAudited
 {
     public int WorkspaceId { get; private set; }
     public int GroupId { get; private set; }
@@ -26,6 +26,9 @@ public class Recurrence : Entity<int>
     /// <summary>Categoria opcional; os lançamentos gerados a partir daqui nascem com ela.</summary>
     public int? CategoryId { get; private set; }
     public Group? Group { get; private set; }
+
+    /// <summary>Quem fez a última alteração (preenchido ao salvar).</summary>
+    public Guid UpdatedBy { get; private set; }
 
     private Recurrence()
     { }
@@ -82,4 +85,12 @@ public class Recurrence : Entity<int>
     }
 
     internal static DateOnly EnsureFirstDay(DateOnly date) => new(date.Year, date.Month, 1);
+
+    void IUserAudited.StampCreatedBy(Guid userId)
+    {
+        if (CreatedBy == Guid.Empty)
+            CreatedBy = userId;
+    }
+
+    void IUserAudited.StampUpdatedBy(Guid userId) => UpdatedBy = userId;
 }

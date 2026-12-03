@@ -32,9 +32,9 @@ public record MonthDetailResponse(
     }
 }
 
-public record MonthNoteResponse(int Id, string? Title, string Content, DateTime UpdatedAt)
+public record MonthNoteResponse(int Id, string? Title, string Content, DateTime UpdatedAt, AuditResponse Audit)
 {
-    public static MonthNoteResponse From(MonthNote note) => new(note.Id, note.Title, note.Content, note.UpdatedAt);
+    public static MonthNoteResponse From(MonthNote note) => new(note.Id, note.Title, note.Content, note.UpdatedAt, AuditResponse.Of(note.CreatedBy, note.CreatedAt, note.UpdatedBy, note.UpdatedAt));
 }
 
 public record GroupTotalResponse(int GroupId, string Name, EntryKind Kind, decimal Total, decimal Paid);

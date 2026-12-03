@@ -10,6 +10,7 @@ import { EntryList } from '@/components/month/EntryList'
 import { MonthNavigator } from '@/components/month/MonthNavigator'
 import { MonthNotes } from '@/components/month/MonthNotes'
 import { OpenMonthCard } from '@/components/month/OpenMonthCard'
+import { EntryHistory } from '@/components/month/EntryHistory'
 import { SummaryCards } from '@/components/month/SummaryCards'
 import { UpcomingDue } from '@/components/month/UpcomingDue'
 import { Alert } from '@/components/ui/Alert'
@@ -95,6 +96,7 @@ function OpenedMonth({ detail, groups, canEdit, actions }: { detail: MonthDetail
   const queryClient = useQueryClient()
   // Excluídos aguardando o "Desfazer": somem da tela na hora e só vão para a API quando o aviso expira.
   const [hidden, setHidden] = useState<ReadonlySet<number>>(new Set())
+  const [history, setHistory] = useState<Entry | null>(null)
   const entries = detail.entries.filter((e) => !hidden.has(e.id))
   // Encerrar a série do lançamento aberto: abre por cima da gaveta de edição.
   const [ending, setEnding] = useState<{ kind: 'recurrence'; item: Recurrence } | { kind: 'plan'; item: InstallmentPlan } | null>(null)
@@ -238,6 +240,7 @@ function OpenedMonth({ detail, groups, canEdit, actions }: { detail: MonthDetail
           onPayAll={payAll}
           onEdit={openEntry}
           onDelete={handleDelete}
+          onHistory={setHistory}
           onAdd={(groupId) => {
             saving.forEach((m) => m.reset())
             setEditor({ mode: 'create', groupId })
@@ -355,6 +358,8 @@ function OpenedMonth({ detail, groups, canEdit, actions }: { detail: MonthDetail
           />
         )}
       </Dialog>
+
+      <EntryHistory workspaceId={active.id} entry={history} onClose={() => setHistory(null)} />
     </>
   )
 }

@@ -3,7 +3,7 @@ using Monetra.Domain.Exceptions;
 namespace Monetra.Domain.Entities;
 
 /// <summary>Compra lançada dentro de uma fatura de cartão (detalhamento da fatura).</summary>
-public class CardPurchase : Entity<int>
+public class CardPurchase : Entity<int>, IUserAudited
 {
     public int WorkspaceId { get; private set; }
     public int EntryId { get; private set; }
@@ -19,6 +19,9 @@ public class CardPurchase : Entity<int>
 
     public Entry? Entry { get; private set; }
     public InstallmentPlan? InstallmentPlan { get; private set; }
+
+    /// <summary>Quem fez a última alteração (preenchido ao salvar).</summary>
+    public Guid UpdatedBy { get; private set; }
 
     private CardPurchase()
     { }
@@ -55,4 +58,12 @@ public class CardPurchase : Entity<int>
         Amount = amount;
         PurchaseDate = purchaseDate;
     }
+
+    void IUserAudited.StampCreatedBy(Guid userId)
+    {
+        if (CreatedBy == Guid.Empty)
+            CreatedBy = userId;
+    }
+
+    void IUserAudited.StampUpdatedBy(Guid userId) => UpdatedBy = userId;
 }

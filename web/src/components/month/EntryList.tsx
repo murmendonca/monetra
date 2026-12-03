@@ -1,6 +1,6 @@
 import { useRef, useState, type MouseEvent, type PointerEvent } from 'react'
 import { ActionMenu, type MenuAction } from '@/components/ui/ActionMenu'
-import { CheckIcon, PencilIcon, PlusIcon, ReceiptIcon, SearchIcon, TrashIcon } from '@/components/ui/icons'
+import { CheckIcon, PencilIcon, PlusIcon, ReceiptIcon, SearchIcon, HistoryIcon, TrashIcon } from '@/components/ui/icons'
 import { daysBetween, formatCurrency, formatDayMonth, todayIso } from '@/lib/format'
 import type { Category, Entry, Group } from '@/models/month'
 
@@ -18,6 +18,7 @@ interface EntryListProps {
   onPayAll: (entries: Entry[]) => Promise<void>
   onEdit: (entry: Entry) => void
   onDelete: (entry: Entry) => void
+  onHistory: (entry: Entry) => void
   onAdd: (groupId?: number) => void
 }
 
@@ -107,7 +108,7 @@ function context(entry: Entry, groupName: string | null) {
 // Colunas do desktop: descrição | vencimento | situação | valor | ações. Cabeçalho e linhas usam a mesma grade; os dados ocupam as 4 primeiras via subgrid.
 const columns = 'md:grid md:grid-cols-[minmax(0,1fr)_5rem_7.5rem_7.5rem_9.5rem] md:items-center'
 
-export function EntryList({ groups, categories, entries, readOnly, busyEntryId, onTogglePaid, onPayAll, onEdit, onDelete, onAdd }: EntryListProps) {
+export function EntryList({ groups, categories, entries, readOnly, busyEntryId, onTogglePaid, onPayAll, onEdit, onDelete, onHistory, onAdd }: EntryListProps) {
   const [filter, setFilter] = useState<Filter>('all')
   const [groupBy, setGroupByState] = useState<GroupBy>(readGroupBy)
   const [query, setQuery] = useState('')
@@ -256,6 +257,7 @@ export function EntryList({ groups, categories, entries, readOnly, busyEntryId, 
           onPayAll={onPayAll}
           onEdit={onEdit}
           onDelete={onDelete}
+          onHistory={onHistory}
           onAdd={onAdd}
         />
       ))}
@@ -287,6 +289,7 @@ function SectionBlock({
   onPayAll,
   onEdit,
   onDelete,
+  onHistory,
   onAdd,
 }: {
   section: Section
@@ -301,6 +304,7 @@ function SectionBlock({
   onPayAll: (entries: Entry[]) => Promise<void>
   onEdit: (entry: Entry) => void
   onDelete: (entry: Entry) => void
+  onHistory: (entry: Entry) => void
   onAdd: (groupId?: number) => void
 }) {
   const { group, all, items } = section
@@ -367,6 +371,7 @@ function SectionBlock({
               onTogglePaid={onTogglePaid}
               onEdit={onEdit}
               onDelete={onDelete}
+              onHistory={onHistory}
             />
           ))}
         </ul>
@@ -394,6 +399,7 @@ function EntryRow({
   onTogglePaid,
   onEdit,
   onDelete,
+  onHistory,
 }: {
   entry: Entry
   groupName: string | null
@@ -404,6 +410,7 @@ function EntryRow({
   onTogglePaid: (entry: Entry) => void
   onEdit: (entry: Entry) => void
   onDelete: (entry: Entry) => void
+  onHistory: (entry: Entry) => void
 }) {
   const isPaid = entry.status === 'Paid'
   const isOverdue = entry.status === 'Overdue'
@@ -415,6 +422,7 @@ function EntryRow({
       : readOnly
         ? []
         : [{ label: 'Editar', icon: PencilIcon, onSelect: () => onEdit(entry) }]),
+    { label: 'Histórico', icon: HistoryIcon, onSelect: () => onHistory(entry) },
     ...(readOnly ? [] : [{ label: entry.cardId !== null ? 'Excluir fatura' : 'Excluir', icon: TrashIcon, tone: 'danger' as const, onSelect: () => onDelete(entry) }]),
   ]
   const details = context(entry, groupName)

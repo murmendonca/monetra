@@ -22,7 +22,9 @@ public record EntryResponse(
     decimal? DeclaredAmount,
     decimal? UndetailedAmount,
     IReadOnlyList<CardPurchaseResponse> Purchases,
-    int? CategoryId)
+    int? CategoryId,
+    Guid? PaidBy,
+    AuditResponse Audit)
 {
     public static EntryResponse From(Entry e, DateOnly today) => new(
         e.Id,
@@ -46,7 +48,9 @@ public record EntryResponse(
             .OrderBy(p => p.PurchaseDate ?? DateOnly.MaxValue).ThenBy(p => p.Id)
             .Select(CardPurchaseResponse.From)
             .ToList(),
-        e.CategoryId);
+        e.CategoryId,
+        e.PaidBy,
+        AuditResponse.Of(e.CreatedBy, e.CreatedAt, e.UpdatedBy, e.UpdatedAt));
 }
 
 public record CardPurchaseResponse(
@@ -57,8 +61,10 @@ public record CardPurchaseResponse(
     int? InstallmentPlanId,
     int? InstallmentNumber,
     int? InstallmentTotal,
-    int? CategoryId)
+    int? CategoryId,
+    AuditResponse Audit)
 {
     public static CardPurchaseResponse From(CardPurchase p) => new(
-        p.Id, p.Description, p.Amount, p.PurchaseDate, p.InstallmentPlanId, p.InstallmentNumber, p.InstallmentPlan?.TotalInstallments, p.CategoryId);
+        p.Id, p.Description, p.Amount, p.PurchaseDate, p.InstallmentPlanId, p.InstallmentNumber, p.InstallmentPlan?.TotalInstallments, p.CategoryId,
+        AuditResponse.Of(p.CreatedBy, p.CreatedAt, p.UpdatedBy, p.UpdatedAt));
 }

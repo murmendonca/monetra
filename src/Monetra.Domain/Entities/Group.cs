@@ -7,7 +7,7 @@ namespace Monetra.Domain.Entities;
 /// Agrupador dos lançamentos (equivale aos blocos da planilha: Entradas, Fixos Família, Cartões...).
 /// Todo espaço nasce com os grupos padrão; o usuário pode criar outros.
 /// </summary>
-public class Group : Entity<int>
+public class Group : Entity<int>, IUserAudited
 {
     public const int NameMaxLength = 60;
 
@@ -26,6 +26,10 @@ public class Group : Entity<int>
     public EntryKind Kind { get; private set; }
     public int SortOrder { get; private set; }
     public bool Active { get; private set; } = true;
+
+    /// <summary>Quem criou e quem fez a última alteração (preenchidos ao salvar; vazios em registros antigos).</summary>
+    public Guid? CreatedBy { get; private set; }
+    public Guid? UpdatedBy { get; private set; }
 
     private Group()
     { }
@@ -66,4 +70,8 @@ public class Group : Entity<int>
 
         return trimmed;
     }
+
+    void IUserAudited.StampCreatedBy(Guid userId) => CreatedBy ??= userId;
+
+    void IUserAudited.StampUpdatedBy(Guid userId) => UpdatedBy = userId;
 }

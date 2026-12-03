@@ -17,11 +17,13 @@ public record RecurrenceResponse(
     int? EndYear,
     int? EndMonth,
     bool Active,
-    int? CategoryId)
+    int? CategoryId,
+    AuditResponse Audit)
 {
     public static RecurrenceResponse From(Recurrence r, DateOnly currentMonth) => new(
         r.Id, r.GroupId, r.Group!.Name, r.Group.Kind, r.Description, r.Amount, r.DueDay, r.Notes,
         r.StartMonth.Year, r.StartMonth.Month, r.EndMonth?.Year, r.EndMonth?.Month,
         Active: r.EndMonth is null || r.EndMonth >= currentMonth,
-        r.CategoryId);
+        r.CategoryId,
+        AuditResponse.Of(r.CreatedBy, r.CreatedAt, r.UpdatedBy, r.UpdatedAt));
 }

@@ -4,7 +4,7 @@ using Monetra.Domain.Exceptions;
 namespace Monetra.Domain.Entities;
 
 /// <summary>Lançamento de um mês: uma entrada (receita) ou uma despesa.</summary>
-public class Entry : Entity<int>
+public class Entry : Entity<int>, IUserAudited
 {
     public const int DescriptionMaxLength = 120;
     public const int NotesMaxLength = 500;
@@ -36,6 +36,9 @@ public class Entry : Entity<int>
 
     public Guid CreatedBy { get; private set; }
     public Guid UpdatedBy { get; private set; }
+
+    /// <summary>Quem marcou como pago (nulo em aberto ou em registros antigos).</summary>
+    public Guid? PaidBy { get; private set; }
 
     public Month? Month { get; private set; }
     public Group? Group { get; private set; }
@@ -189,6 +192,7 @@ public class Entry : Entity<int>
     {
         EnsureMonthOpen();
         PaidOn = paidOn;
+        PaidBy = userId;
         UpdatedBy = userId;
     }
 
@@ -196,6 +200,7 @@ public class Entry : Entity<int>
     {
         EnsureMonthOpen();
         PaidOn = null;
+        PaidBy = null;
         UpdatedBy = userId;
     }
 
@@ -280,4 +285,12 @@ public class Entry : Entity<int>
         DueDay = dueDay;
         Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
     }
+
+    void IUserAudited.StampCreatedBy(Guid userId)
+    {
+        if (CreatedBy == Guid.Empty)
+            CreatedBy = userId;
+    }
+
+    void IUserAudited.StampUpdatedBy(Guid userId) => UpdatedBy = userId;
 }

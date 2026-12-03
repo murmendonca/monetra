@@ -29,10 +29,21 @@ export interface Entry {
   undetailedAmount: number | null
   purchases: CardPurchase[]
   categoryId: number | null
+  paidBy: string | null
+  audit: Audit
+}
+
+/** Quem criou e quem fez a última alteração (ids de usuário; nulos em registros antigos). */
+export interface Audit {
+  createdBy: string | null
+  createdAt: string
+  updatedBy: string | null
+  updatedAt: string
 }
 
 export interface CardPurchase {
   id: number
+  audit: Audit
   description: string
   amount: number
   purchaseDate: string | null

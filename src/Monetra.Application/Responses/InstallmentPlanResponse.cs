@@ -25,7 +25,8 @@ public record InstallmentPlanResponse(
     bool Finished,
     int? CardId,
     string? CardName,
-    int? CategoryId)
+    int? CategoryId,
+    AuditResponse Audit)
 {
     /// <param name="paidInApp">Parcelas pagas registradas no Monetra.</param>
     public static InstallmentPlanResponse From(InstallmentPlan p, int paidInApp, DateOnly currentMonth)
@@ -44,6 +45,7 @@ public record InstallmentPlanResponse(
             Finished: p.IsFinished(currentMonth),
             p.CardId,
             p.Card?.Name,
-            p.CategoryId);
+            p.CategoryId,
+            AuditResponse.Of(p.CreatedBy, p.CreatedAt, p.UpdatedBy, p.UpdatedAt));
     }
 }
