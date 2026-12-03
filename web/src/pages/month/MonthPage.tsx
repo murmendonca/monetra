@@ -24,7 +24,7 @@ import type { InstallmentPlan, Recurrence } from '@/models/templates'
 import { useCategories, useCategoryActions } from '@/hooks/useCategories'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { currentMonth } from '@/lib/format'
-import type { Entry, EntryInput, Group, MonthDetail } from '@/models/month'
+import type { Entry, EntryInput, Group, MonthDetail, MonthSummary } from '@/models/month'
 
 type EditorState = { mode: 'create'; groupId?: number } | { mode: 'edit'; entry: Entry } | { mode: 'bill'; entryId: number } | null
 
@@ -82,17 +82,7 @@ function CloseMonthButton({ detail, actions }: { detail: MonthDetail; actions: R
   )
 }
 
-function OpenedMonth({
-  detail,
-  groups,
-  canEdit,
-  actions,
-}: {
-  detail: MonthDetail
-  groups: Group[]
-  canEdit: boolean
-  actions: ReturnType<typeof useMonthActions>
-}) {
+function OpenedMonth({ detail, groups, canEdit, actions }: { detail: MonthDetail; groups: Group[]; canEdit: boolean; actions: ReturnType<typeof useMonthActions> }) {
   const { active } = useWorkspace()
   const templates = useTemplateActions(active.id)
   const groupActions = useGroupActions(active.id)
@@ -116,15 +106,7 @@ function OpenedMonth({
   const closed = detail.closedAt !== null
   const readOnly = !canEdit || closed
   const busyEntryId = actions.setPaid.isPending ? (actions.setPaid.variables?.entryId ?? null) : null
-  const saving = [
-    actions.createEntry,
-    actions.updateEntry,
-    actions.addPurchase,
-    templates.createRecurrence,
-    templates.createPlan,
-    templates.updateRecurrence,
-    templates.updatePlan,
-  ]
+  const saving = [actions.createEntry, actions.updateEntry, actions.addPurchase, templates.createRecurrence, templates.createPlan, templates.updateRecurrence, templates.updatePlan]
   const savingNow = saving.some((m) => m.isPending)
   const saveError = saving.find((m) => m.error)?.error?.message ?? actions.deleteEntry.error?.message
 
@@ -149,10 +131,7 @@ function OpenedMonth({
       case 'recurrence':
         return templates.createRecurrence.mutate({ ...submission.input, ...period }, done)
       case 'plan':
-        return templates.createPlan.mutate(
-          { ...submission.input, firstInstallmentNumber: 1, firstYear: detail.year, firstMonth: detail.month },
-          done,
-        )
+        return templates.createPlan.mutate({ ...submission.input, firstInstallmentNumber: 1, firstYear: detail.year, firstMonth: detail.month }, done)
       case 'purchase':
         return actions.addPurchase.mutate({ entryId: submission.billId, input: submission.input }, done)
     }
@@ -168,8 +147,7 @@ function OpenedMonth({
     try {
       await actions.updateEntry.mutateAsync({ entryId: entry.id, input })
       if (entry.recurrenceId) await templates.updateRecurrence.mutateAsync({ id: entry.recurrenceId, data: { ...common, amount: input.amount, ...from } })
-      else if (entry.installmentPlanId)
-        await templates.updatePlan.mutateAsync({ id: entry.installmentPlanId, data: { ...common, installmentAmount: input.amount, ...from } })
+      else if (entry.installmentPlanId) await templates.updatePlan.mutateAsync({ id: entry.installmentPlanId, data: { ...common, installmentAmount: input.amount, ...from } })
       onDone()
     } catch {
       // O erro aparece no formulário pelo estado da mutation que falhou.
@@ -241,7 +219,12 @@ function OpenedMonth({
       {closed && <Alert tone="info">Mês fechado: reabra para fazer alterações.</Alert>}
       {actionError && <Alert>{actionError.message}</Alert>}
 
-      <SummaryCards summary={detail.summary} />
+      <SummaryCards
+        summary={withoutHidden(
+          detail.summary,
+          detail.entries.filter((e) => hidden.has(e.id)),
+        )}
+      />
 
       {/* A coluna lateral só aparece em telas bem largas: antes disso a tabela precisa de toda a largura. */}
       <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_18rem]">
@@ -374,4 +357,27 @@ function OpenedMonth({
       </Dialog>
     </>
   )
+}
+
+/** Tira do resumo os lançamentos excluídos que ainda estão no prazo do "Desfazer", para os números já baterem com a lista. */
+function withoutHidden(summary: MonthSummary, removed: Entry[]): MonthSummary {
+  if (removed.length === 0) return summary
+  const next = { ...summary }
+  for (const e of removed) {
+    const paid = e.status === 'Paid'
+    if (e.kind === 'Income') {
+      next.totalIncome -= e.amount
+      if (paid) next.receivedIncome -= e.amount
+    } else {
+      next.totalExpense -= e.amount
+      if (paid) next.paidExpense -= e.amount
+      else next.pendingExpense -= e.amount
+      if (e.status === 'Overdue') {
+        next.overdueExpense -= e.amount
+        next.overdueCount -= 1
+      }
+    }
+  }
+  next.balance = next.totalIncome - next.totalExpense
+  return next
 }

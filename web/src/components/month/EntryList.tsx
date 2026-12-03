@@ -65,7 +65,10 @@ function writeGroupBy(value: GroupBy) {
 
 /** Ignora maiúsculas e acentos: "agua" encontra "Água". */
 function normalize(text: string) {
-  return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
+  return text
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
 }
 
 const sum = (list: Entry[]) => list.reduce((total, e) => total + e.amount, 0)
@@ -116,7 +119,8 @@ export function EntryList({ groups, categories, entries, readOnly, busyEntryId, 
   }
 
   const search = normalize(query.trim())
-  const matches = (e: Entry) => filterMatches[filter](e) && (!search || normalize(`${e.description} ${e.notes ?? ''} ${e.categoryId ? (categoryName.get(e.categoryId) ?? '') : ''}`).includes(search))
+  const matches = (e: Entry) =>
+    filterMatches[filter](e) && (!search || normalize(`${e.description} ${e.notes ?? ''} ${e.categoryId ? (categoryName.get(e.categoryId) ?? '') : ''}`).includes(search))
   const counts = Object.fromEntries(filterOptions.map(([key]) => [key, entries.filter(filterMatches[key]).length])) as Record<Filter, number>
   const groupName = new Map(groups.map((g) => [g.id, g.name]))
   const categoryName = new Map(categories.map((c) => [c.id, c.name]))
@@ -164,9 +168,7 @@ export function EntryList({ groups, categories, entries, readOnly, busyEntryId, 
               }`}
             >
               {label}{' '}
-              <span className={`hidden tabular-nums min-[400px]:inline ${value === 'overdue' && counts.overdue > 0 ? 'text-red-600' : 'text-slate-400'}`}>
-                {counts[value]}
-              </span>
+              <span className={`hidden tabular-nums min-[400px]:inline ${value === 'overdue' && counts.overdue > 0 ? 'text-red-600' : 'text-slate-400'}`}>{counts[value]}</span>
             </button>
           ))}
         </div>
@@ -311,28 +313,31 @@ function SectionBlock({
 
   return (
     <section aria-labelledby={headingId}>
-      {/* Celular: nome inteiro em cima e o resumo embaixo, em vez de espremer tudo numa linha. */}
-      <div className="flex items-center gap-3 border-b border-slate-200 bg-slate-50 px-4 py-2">
-        <div className="min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-2">
+      {/* Celular: nome inteiro em cima e o resumo embaixo. Desktop: o total cai na coluna Valor e o "Pagar todos" na de Ações. */}
+      <div className={`flex items-center gap-3 border-b border-slate-200 bg-slate-50 py-2 pr-4 pl-4 md:gap-0 md:pr-0 ${columns}`}>
+        <div className="min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-2 md:col-span-3 md:pr-4">
           <h2 id={headingId} className={`leading-snug font-semibold break-words sm:truncate ${section.tone === 'danger' ? 'text-red-700' : 'text-slate-900'}`}>
             {section.title}
           </h2>
           <p className="shrink-0 text-xs text-slate-500">
             {items.length === 1 ? '1 lançamento' : `${items.length} lançamentos`}
             {group && all.length > 0 && (
-              <span className={`sm:hidden ${open === 0 ? 'text-emerald-700' : ''}`}>
+              <span className={open === 0 ? 'text-emerald-700' : ''}>
                 {' · '}
                 {open === 0 ? (
-                <span className="inline-flex items-center gap-0.5">
-                  <CheckIcon className="size-3.5" /> tudo {isIncome ? 'recebido' : 'pago'}
-                </span>
-              ) : (
-                `${formatCurrency(open)} ${isIncome ? 'a receber' : 'a pagar'}`
-              )}
+                  <span className="inline-flex items-center gap-0.5">
+                    <CheckIcon className="size-3.5" /> tudo {isIncome ? 'recebido' : 'pago'}
+                  </span>
+                ) : (
+                  `${formatCurrency(open)} ${isIncome ? 'a receber' : 'a pagar'}`
+                )}
               </span>
             )}
           </p>
         </div>
+        <span className="order-last shrink-0 text-right font-semibold whitespace-nowrap text-slate-900 tabular-nums md:order-none md:pr-4">
+          {formatCurrency(sum(group ? all : items))}
+        </span>
         {!readOnly && group && openItems.length > 1 && (
           <button
             onClick={async () => {
@@ -341,25 +346,11 @@ function SectionBlock({
               setPayingAll(false)
             }}
             disabled={payingAll}
-            className="min-h-8 shrink-0 rounded-lg px-2.5 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-50 disabled:opacity-60"
+            className="min-h-8 shrink-0 rounded-lg px-2.5 text-xs font-semibold whitespace-nowrap text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-50 disabled:opacity-60 md:justify-self-center"
           >
             {payingAll ? (isIncome ? 'Recebendo…' : 'Pagando…') : isIncome ? 'Receber todos' : 'Pagar todos'}
           </button>
         )}
-        <span className="shrink-0 text-right tabular-nums">
-          <span className="font-semibold text-slate-900">{formatCurrency(sum(group ? all : items))}</span>
-          {group && all.length > 0 && (
-            <span className={`ml-2 hidden text-xs sm:inline ${open === 0 ? 'text-emerald-700' : 'text-slate-500'}`}>
-              {open === 0 ? (
-                <span className="inline-flex items-center gap-0.5">
-                  <CheckIcon className="size-3.5" /> tudo {isIncome ? 'recebido' : 'pago'}
-                </span>
-              ) : (
-                `${formatCurrency(open)} ${isIncome ? 'a receber' : 'a pagar'}`
-              )}
-            </span>
-          )}
-        </span>
       </div>
 
       {items.length > 0 && (
@@ -456,47 +447,50 @@ function EntryRow({
         style={{ transform: swipe.offset ? `translateX(${swipe.offset}px)` : undefined }}
         className={`relative flex touch-pan-y items-center gap-3 bg-white pr-3 md:gap-0 md:pr-0 ${swipe.dragging ? '' : 'transition-transform duration-200'} ${columns}`}
       >
-      {/* A linha só mostra os dados; editar e pagar são botões explícitos na coluna de ações. */}
-      <div className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-4 md:col-span-4 md:grid md:min-h-14 md:grid-cols-subgrid md:gap-0 md:py-2">
-        <span className="min-w-0 flex-1 md:pr-4">
-          {/* Celular: o nome quebra linha e as etiquetas seguem o texto. Desktop: uma linha só, com o nome completo no title. */}
-          <span className="block min-w-0 [&>.tag]:ml-1.5 [&>.tag]:inline-block [&>.tag]:align-[1px] md:flex md:items-center md:gap-1.5 md:[&>.tag]:ml-0" title={entry.description}>
-            <span className={`text-[15px] leading-snug break-words md:truncate ${isPaid ? 'text-slate-500' : 'font-medium text-slate-900'}`}>{entry.description}</span>
-            {entry.installmentNumber && entry.installmentTotal && (
-              <span className="tag shrink-0 rounded bg-indigo-50 px-1.5 text-xs leading-5 font-semibold text-indigo-700 tabular-nums">
-                {entry.installmentNumber}/{entry.installmentTotal}
-              </span>
-            )}
-            {entry.recurrenceId && <span className="tag shrink-0 rounded bg-sky-50 px-1.5 text-xs leading-5 font-semibold text-sky-700">fixo</span>}
-            {entry.cardId && <span className="tag shrink-0 rounded bg-violet-50 px-1.5 text-xs leading-5 font-semibold text-violet-700">cartão</span>}
-            {categoryName && <span className="tag shrink-0 rounded bg-teal-50 px-1.5 text-xs leading-5 font-semibold text-teal-800">{categoryName}</span>}
-          </span>
-          {/* No celular valor, situação e vencimento entram aqui (o nome fica com a largura toda); no desktop têm colunas próprias. */}
-          <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500">
-            <span className={`shrink-0 text-sm whitespace-nowrap tabular-nums md:hidden ${amountClass}`}>
-              {isIncome && !isPaid ? '+ ' : ''}
-              {formatCurrency(entry.amount)}
+        {/* A linha só mostra os dados; editar e pagar são botões explícitos na coluna de ações. */}
+        <div className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-4 md:col-span-4 md:grid md:min-h-14 md:grid-cols-subgrid md:gap-0 md:py-2">
+          <span className="min-w-0 flex-1 md:pr-4">
+            {/* Celular: o nome quebra linha e as etiquetas seguem o texto. Desktop: uma linha só, com o nome completo no title. */}
+            <span
+              className="block min-w-0 [&>.tag]:ml-1.5 [&>.tag]:inline-block [&>.tag]:align-[1px] md:flex md:items-center md:gap-1.5 md:[&>.tag]:ml-0"
+              title={entry.description}
+            >
+              <span className={`text-[15px] leading-snug break-words md:truncate ${isPaid ? 'text-slate-500' : 'font-medium text-slate-900'}`}>{entry.description}</span>
+              {entry.installmentNumber && entry.installmentTotal && (
+                <span className="tag shrink-0 rounded bg-indigo-50 px-1.5 text-xs leading-5 font-semibold text-indigo-700 tabular-nums">
+                  {entry.installmentNumber}/{entry.installmentTotal}
+                </span>
+              )}
+              {entry.recurrenceId && <span className="tag shrink-0 rounded bg-sky-50 px-1.5 text-xs leading-5 font-semibold text-sky-700">fixo</span>}
+              {entry.cardId && <span className="tag shrink-0 rounded bg-violet-50 px-1.5 text-xs leading-5 font-semibold text-violet-700">cartão</span>}
+              {categoryName && <span className="tag shrink-0 rounded bg-teal-50 px-1.5 text-xs leading-5 font-semibold text-teal-800">{categoryName}</span>}
             </span>
-            <span className={`shrink-0 rounded-full px-1.5 font-semibold md:hidden ${situationClass[sit.tone]}`}>{sit.label}</span>
-            {due && !isPaid && <span className="shrink-0 md:hidden">{due}</span>}
-            {details && <span className="truncate">{details}</span>}
+            {/* No celular valor, situação e vencimento entram aqui (o nome fica com a largura toda); no desktop têm colunas próprias. */}
+            <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500">
+              <span className={`shrink-0 text-sm whitespace-nowrap tabular-nums md:hidden ${amountClass}`}>
+                {isIncome && !isPaid ? '+ ' : ''}
+                {formatCurrency(entry.amount)}
+              </span>
+              <span className={`shrink-0 rounded-full px-1.5 font-semibold md:hidden ${situationClass[sit.tone]}`}>{sit.label}</span>
+              {due && !isPaid && <span className="shrink-0 md:hidden">{due}</span>}
+              {details && <span className="truncate">{details}</span>}
+            </span>
           </span>
-        </span>
 
-        <span className="hidden text-center text-sm text-slate-700 tabular-nums md:block">{due ?? '—'}</span>
-        <span className="hidden text-center md:block">
-          <span className={`rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${situationClass[sit.tone]}`}>{sit.label}</span>
-        </span>
-        <span className={`hidden shrink-0 text-right whitespace-nowrap tabular-nums md:block md:pr-4 ${amountClass}`}>
-          {isIncome && !isPaid ? '+ ' : ''}
-          {formatCurrency(entry.amount)}
-        </span>
-      </div>
+          <span className="hidden text-center text-sm text-slate-700 tabular-nums md:block">{due ?? '—'}</span>
+          <span className="hidden text-center md:block">
+            <span className={`rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${situationClass[sit.tone]}`}>{sit.label}</span>
+          </span>
+          <span className={`hidden shrink-0 text-right whitespace-nowrap tabular-nums md:block md:pr-4 ${amountClass}`}>
+            {isIncome && !isPaid ? '+ ' : ''}
+            {formatCurrency(entry.amount)}
+          </span>
+        </div>
 
-      <span className="flex shrink-0 items-center justify-end gap-1 md:justify-center">
-        {!readOnly && <PayButton entry={entry} busy={busy} onClick={() => onTogglePaid(entry)} />}
-        {menu.length > 0 && <ActionMenu label={`Ações de ${entry.description}`} actions={menu} />}
-      </span>
+        <span className="flex shrink-0 items-center justify-end gap-1 md:justify-center">
+          {!readOnly && <PayButton entry={entry} busy={busy} onClick={() => onTogglePaid(entry)} />}
+          {menu.length > 0 && <ActionMenu label={`Ações de ${entry.description}`} actions={menu} />}
+        </span>
       </div>
     </li>
   )
@@ -591,9 +585,7 @@ function PayButton({ entry, busy, onClick }: { entry: Entry; busy: boolean; onCl
       disabled={busy}
       aria-label={`${verb} ${entry.description}`}
       className={`inline-flex min-h-9 min-w-[4.75rem] items-center justify-center rounded-lg px-2.5 text-sm font-semibold transition-colors disabled:opacity-60 ${
-        entry.status === 'Overdue'
-          ? 'bg-brand-700 text-white hover:bg-brand-800'
-          : 'bg-white text-brand-700 ring-1 ring-brand-700 hover:bg-brand-50'
+        entry.status === 'Overdue' ? 'bg-brand-700 text-white hover:bg-brand-800' : 'bg-white text-brand-700 ring-1 ring-brand-700 hover:bg-brand-50'
       }`}
     >
       {busy ? '…' : verb}

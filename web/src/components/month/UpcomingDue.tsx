@@ -36,7 +36,7 @@ export function UpcomingDue({ entries, readOnly, onOpen }: { entries: Entry[]; r
               <li key={entry.id}>
                 <div className="flex items-center gap-3 py-2.5 pr-2.5 pl-4">
                   <span
-                    className={`flex w-11 shrink-0 flex-col items-center rounded-lg py-1 text-[11px] leading-tight font-medium ${
+                    className={`flex w-16 shrink-0 flex-col items-center rounded-lg px-1 py-1 text-[11px] leading-tight font-medium ${
                       overdue ? 'bg-red-100 text-red-700' : soon ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-500'
                     }`}
                   >
