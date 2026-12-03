@@ -7,6 +7,7 @@ import { Card } from '@/components/ui/Card'
 import { Dialog } from '@/components/ui/Dialog'
 import { TextField } from '@/components/ui/TextField'
 import { useWorkspace } from '@/hooks/useWorkspace'
+import { NotificationsCard } from '@/components/workspaces/NotificationsCard'
 import { SharingCard } from '@/components/workspaces/SharingCard'
 import { CategoriesCard } from '@/components/groups/CategoriesCard'
 import { GroupsCard } from '@/components/groups/GroupsCard'
@@ -52,6 +53,7 @@ const sections = [
   ['categorias', 'Categorias'],
   ['cartoes', 'Cartões'],
   ['compartilhamento', 'Compartilhamento'],
+  ['avisos', 'Avisos'],
 ] as const
 
 type SectionId = (typeof sections)[number][0]
@@ -76,7 +78,7 @@ export function WorkspacesPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Configurações</h1>
-        <p className="mt-1 text-sm text-slate-500">Espaços, grupos, categorias, cartões e quem tem acesso.</p>
+        <p className="mt-1 text-sm text-slate-500">Espaços, grupos, categorias, cartões, quem tem acesso e avisos.</p>
       </div>
 
       {/* Filtro: "Todos" mostra a página inteira; os demais, só aquele bloco. No celular rola na horizontal. */}
@@ -156,6 +158,12 @@ export function WorkspacesPage() {
       {shows('compartilhamento') && (
         <div id="compartilhamento">
           <SharingCard />
+        </div>
+      )}
+
+      {shows('avisos') && (
+        <div id="avisos">
+          <NotificationsCard />
         </div>
       )}
 

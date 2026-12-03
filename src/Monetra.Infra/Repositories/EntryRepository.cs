@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Monetra.Domain.Contracts.Repositories;
 using Monetra.Domain.Entities;
 using Monetra.Domain.Enums;
+using Monetra.Domain.Models;
 using Monetra.Domain.Models.Dashboard;
 using Monetra.Infra.Context;
 
@@ -76,4 +77,30 @@ public class EntryRepository(AppDbContext context) : BaseRepository<Entry, int>(
                         && EF.Functions.ILike(e.Notes, "%parcela %/%"))
             .Select(e => new InstallmentNoteFact(e.Month!.Reference, e.Description, e.Group!.Name, e.Amount, e.PaidOn != null, e.Notes!))
             .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<DueReminderFact>> ListDueForRemindersAsync(
+        IReadOnlyCollection<Guid> userIds, DateOnly from, DateOnly to, CancellationToken ct = default)
+    {
+        var fromReference = new DateOnly(from.Year, from.Month, 1);
+        var toReference = new DateOnly(to.Year, to.Month, 1);
+
+        var rows = await (
+                from e in DbSet.AsNoTracking()
+                join m in Context.WorkspaceMembers.AsNoTracking() on e.WorkspaceId equals m.WorkspaceId
+                join w in Context.Workspaces.AsNoTracking() on e.WorkspaceId equals w.Id
+                where userIds.Contains(m.UserId)
+                      && e.PaidOn == null
+                      && e.DueDay != null
+                      && e.Group!.Kind == EntryKind.Expense
+                      && e.Month!.Reference >= fromReference && e.Month.Reference <= toReference
+                select new { m.UserId, e.WorkspaceId, WorkspaceName = w.Name, e.Description, e.Amount, e.Month!.Reference, DueDay = e.DueDay!.Value })
+            .ToListAsync(ct);
+
+        // O vencimento é calculado aqui: dia 31 em mês de 30 dias cai no último dia.
+        return rows
+            .Select(r => new DueReminderFact(r.UserId, r.WorkspaceId, r.WorkspaceName, r.Description, r.Amount,
+                new DateOnly(r.Reference.Year, r.Reference.Month, Math.Min(r.DueDay, DateTime.DaysInMonth(r.Reference.Year, r.Reference.Month)))))
+            .Where(f => f.DueDate >= from && f.DueDate <= to)
+            .ToList();
+    }
 }

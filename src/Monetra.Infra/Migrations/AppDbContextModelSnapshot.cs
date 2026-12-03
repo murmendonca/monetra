@@ -779,6 +779,66 @@ namespace Monetra.Infra.Migrations
                     b.ToTable("profile", "monetra");
                 });
 
+            modelBuilder.Entity("Monetra.Domain.Entities.PushSubscription", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Auth")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("auth");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("Endpoint")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("endpoint");
+
+                    b.Property<DateOnly?>("LastNotifiedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("last_notified_on");
+
+                    b.Property<string>("P256dh")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("p256dh");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_push_subscription");
+
+                    b.HasIndex("Endpoint")
+                        .IsUnique()
+                        .HasDatabaseName("ix_push_subscription_endpoint");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_push_subscription_user_id");
+
+                    b.ToTable("push_subscription", "monetra");
+                });
+
             modelBuilder.Entity("Monetra.Domain.Entities.Recurrence", b =>
                 {
                     b.Property<int>("Id")
@@ -1202,6 +1262,16 @@ namespace Monetra.Infra.Migrations
                         .HasConstraintName("fk_month_note_profiles_updated_by");
 
                     b.Navigation("Month");
+                });
+
+            modelBuilder.Entity("Monetra.Domain.Entities.PushSubscription", b =>
+                {
+                    b.HasOne("Monetra.Domain.Entities.Profile", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_push_subscription_profile_user_id");
                 });
 
             modelBuilder.Entity("Monetra.Domain.Entities.Recurrence", b =>

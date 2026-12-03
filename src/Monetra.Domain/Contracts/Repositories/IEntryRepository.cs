@@ -1,4 +1,5 @@
 using Monetra.Domain.Entities;
+using Monetra.Domain.Models;
 using Monetra.Domain.Models.Dashboard;
 
 namespace Monetra.Domain.Contracts.Repositories;
@@ -18,4 +19,10 @@ public interface IEntryRepository : IBaseRepository<Entry, int>
 
     /// <summary>Gastos do período quebrados por categoria (faturas divididas pelas compras).</summary>
     Task<IReadOnlyList<CategoryFact>> ListCategoryFactsAsync(int workspaceId, DateOnly fromReference, DateOnly toReference, CancellationToken ct = default);
+
+    /// <summary>
+    /// Despesas em aberto com vencimento entre as duas datas (inclusive), uma linha por pessoa do espaço
+    /// entre as informadas.
+    /// </summary>
+    Task<IReadOnlyList<DueReminderFact>> ListDueForRemindersAsync(IReadOnlyCollection<Guid> userIds, DateOnly from, DateOnly to, CancellationToken ct = default);
 }

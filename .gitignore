@@ -456,3 +456,6 @@ web/coverage/
 # IDEs / SO
 .idea/
 .DS_Store
+
+# Chaves VAPID geradas pela API em desenvolvimento
+push-keys.local.json

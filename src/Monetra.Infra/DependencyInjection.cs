@@ -6,6 +6,7 @@ using Monetra.Infra.Services;
 using Monetra.Domain.Contracts;
 using Monetra.Infra.Context;
 using Monetra.Infra.Interceptors;
+using Monetra.Infra.Push;
 using Monetra.Infra.Repositories;
 
 namespace Monetra.Infra;
@@ -30,6 +31,9 @@ public static class DependencyInjection
 
         services.AddSingleton<IInvitationTokenService, InvitationTokenService>();
         AddEmail(services, configuration);
+
+        services.Configure<PushSettings>(configuration.GetSection(PushSettings.Section));
+        services.AddHttpClient<IPushSender, WebPushSender>();
 
         return services;
     }
