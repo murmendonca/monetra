@@ -1,0 +1,148 @@
+# Publica o Monetra (API + site) na VPS a cada push na main.
+# Código no GitHub, pipeline no Azure DevOps, deploy pelo agente da própria VPS (VPS-Production-Pool).
+# Passo a passo e configuração única da VPS: docs/deploy.md
+
+trigger:
+  branches:
+    include:
+      - main
+
+# O repositório é público: pull requests (inclusive de forks) nunca rodam este pipeline,
+# para ninguém executar código no agente da VPS nem chegar perto dos segredos.
+pr: none
+
+variables:
+  - group: monetra-producao # VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY e MonetraDbMigrator (secreta)
+  - name: buildConfiguration
+    value: Release
+  - name: nodeVersion
+    value: 22.x
+  - name: NUGET_PACKAGES
+    value: $(Pipeline.Workspace)/.nuget/packages
+  - name: appRoot
+    value: /var/www/monetra
+
+stages:
+  # =======================================================
+  # Stage 1 - Build e testes (agente da Microsoft)
+  # =======================================================
+  - stage: Build
+    displayName: Build e testes
+    pool:
+      vmImage: ubuntu-latest
+    jobs:
+      - job: Api
+        displayName: API .NET
+        steps:
+          - task: UseDotNet@2
+            displayName: .NET 10 SDK
+            inputs:
+              packageType: sdk
+              version: 10.0.x
+
+          - task: Cache@2
+            displayName: Cache NuGet
+            inputs:
+              key: 'nuget | "$(Agent.OS)" | src/**/*.csproj'
+              restoreKeys: |
+                nuget | "$(Agent.OS)"
+              path: $(NUGET_PACKAGES)
+
+          - script: dotnet test src/Monetra.sln --configuration $(buildConfiguration)
+            displayName: Testes
+
+          - script: dotnet publish src/Monetra.Api/Monetra.Api.csproj --configuration $(buildConfiguration) --output $(Build.ArtifactStagingDirectory)/api
+            displayName: Publicar API
+
+          - script: |
+              dotnet tool install --global dotnet-ef --version 10.0.9
+              dotnet ef migrations bundle \
+                --project src/Monetra.Infra/Monetra.Infra.csproj \
+                --startup-project src/Monetra.Infra/Monetra.Infra.csproj \
+                --configuration $(buildConfiguration) \
+                --self-contained \
+                --target-runtime linux-x64 \
+                --output $(Build.ArtifactStagingDirectory)/migrations/efbundle \
+                --force
+            displayName: Bundle das migrations
+
+          - publish: $(Build.ArtifactStagingDirectory)/api
+            artifact: api
+          - publish: $(Build.ArtifactStagingDirectory)/migrations
+            artifact: migrations
+
+      - job: Web
+        displayName: Site React
+        steps:
+          - task: UseNode@1
+            inputs:
+              version: $(nodeVersion)
+
+          - script: |
+              test -n "$VITE_SUPABASE_URL" && test -n "$VITE_SUPABASE_PUBLISHABLE_KEY" \
+                || { echo "##vso[task.logissue type=error]Preencha VITE_SUPABASE_URL e VITE_SUPABASE_PUBLISHABLE_KEY no grupo monetra-producao"; exit 1; }
+              npm ci
+              npm run lint
+              npm run build
+            displayName: Lint e build
+            workingDirectory: web
+            env:
+              VITE_SUPABASE_URL: $(VITE_SUPABASE_URL)
+              VITE_SUPABASE_PUBLISHABLE_KEY: $(VITE_SUPABASE_PUBLISHABLE_KEY)
+
+          - publish: web/dist
+            artifact: web
+
+  # =======================================================
+  # Stage 2 - Deploy na VPS
+  # =======================================================
+  - stage: Deploy
+    displayName: Deploy na VPS
+    dependsOn: Build
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - job: Deploy
+        displayName: API, migrations e site
+        pool:
+          name: VPS-Production-Pool
+        steps:
+          - checkout: none
+          - download: current
+            artifact: api
+          - download: current
+            artifact: migrations
+          - download: current
+            artifact: web
+
+          - bash: |
+              sudo mkdir -p $(appRoot)/api $(appRoot)/web $(appRoot)/migrations
+              sudo rm -rf $(appRoot)/api_previous
+              sudo cp -a $(appRoot)/api $(appRoot)/api_previous
+            displayName: Pastas e cópia da versão anterior (rollback)
+
+          # Migrations antes de trocar a API: se falharem, a versão atual continua no ar.
+          - bash: |
+              sudo cp "$(Pipeline.Workspace)/migrations/efbundle" $(appRoot)/migrations/efbundle
+              sudo chmod +x $(appRoot)/migrations/efbundle
+              $(appRoot)/migrations/efbundle --connection "$CONNSTRING"
+            displayName: Aplicar migrations
+            env:
+              CONNSTRING: $(MonetraDbMigrator)
+
+          - bash: |
+              sudo rsync -a --delete "$(Pipeline.Workspace)/api/" $(appRoot)/api/
+              sudo rsync -a --delete "$(Pipeline.Workspace)/web/" $(appRoot)/web/
+              sudo chown -R www-data:www-data $(appRoot)/api $(appRoot)/web
+              sudo chmod -R 755 $(appRoot)/api $(appRoot)/web
+            displayName: Copiar API e site
+
+          - bash: |
+              sudo systemctl restart monetra-api
+              sleep 5
+              sudo systemctl is-active monetra-api
+              curl -fsS http://127.0.0.1:5100/health
+            displayName: Reiniciar API e checar /health
+
+          - bash: |
+              sudo nginx -t && sudo systemctl reload nginx
+            displayName: Recarregar Nginx

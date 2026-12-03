@@ -1,0 +1,23 @@
+# /etc/systemd/system/monetra-api.service
+# Instalação: docs/deploy.md (passo "Serviço da API")
+[Unit]
+Description=Monetra API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=/var/www/monetra/api
+# Confira o caminho com "which dotnet" (ou "systemctl cat babychic-api") e ajuste se preciso.
+ExecStart=/usr/bin/dotnet /var/www/monetra/api/Monetra.Api.dll
+User=www-data
+Group=www-data
+Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=DOTNET_NOLOGO=1
+EnvironmentFile=/etc/monetra/monetra.env
+Restart=always
+RestartSec=5
+KillSignal=SIGINT
+SyslogIdentifier=monetra-api
+
+[Install]
+WantedBy=multi-user.target
