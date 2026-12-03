@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { CardsSection } from '@/components/cards/CardsSection'
 import { Alert } from '@/components/ui/Alert'
@@ -67,12 +67,7 @@ export function WorkspacesPage() {
   const selected: SectionId = sections.find(([id]) => id === hash.slice(1))?.[0] ?? 'todos'
   const shows = (id: SectionId) => selected === 'todos' || selected === id
   const select = (id: SectionId) => navigate({ hash: id === 'todos' ? '' : id }, { replace: true })
-  const filterRef = useRef<HTMLDivElement>(null)
 
-  // No celular a fileira rola: mantém o filtro escolhido à vista (ex.: chegando por /cartoes).
-  useEffect(() => {
-    filterRef.current?.querySelector('[aria-checked="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [selected])
 
   return (
     <div className="space-y-6">
@@ -81,12 +76,11 @@ export function WorkspacesPage() {
         <p className="mt-1 text-sm text-slate-500">Espaços, grupos, categorias, cartões, quem tem acesso e avisos.</p>
       </div>
 
-      {/* Filtro: "Todos" mostra a página inteira; os demais, só aquele bloco. No celular rola na horizontal. */}
+      {/* Filtro: "Todos" mostra a página inteira; os demais, só aquele bloco. Quebra em linhas no celular, sem rolagem lateral. */}
       <div
-        ref={filterRef}
         role="radiogroup"
         aria-label="Mostrar nas configurações"
-        className="-mx-4 flex scroll-px-4 gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none] sm:-mx-1 sm:px-1 [&::-webkit-scrollbar]:hidden"
+        className="flex flex-wrap gap-2"
       >
         {sections.map(([id, label]) => (
           <button
@@ -94,7 +88,7 @@ export function WorkspacesPage() {
             role="radio"
             aria-checked={selected === id}
             onClick={() => select(id)}
-            className={`min-h-9 shrink-0 rounded-full px-3.5 text-sm font-medium whitespace-nowrap ring-1 transition-colors ${
+            className={`min-h-9 rounded-full px-3.5 text-sm font-medium whitespace-nowrap ring-1 transition-colors ${
               selected === id ? 'bg-brand-700 text-white ring-brand-700' : 'bg-white text-slate-700 ring-slate-200 hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
