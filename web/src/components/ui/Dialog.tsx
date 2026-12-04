@@ -55,7 +55,8 @@ export function Dialog({ open, title, onClose, children, variant = 'modal', foot
           <CloseIcon />
         </button>
       </div>
-      <div className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-4 ${footer ? 'pb-4' : 'pb-[max(1rem,env(safe-area-inset-bottom))]'}`}>{open && children}</div>
+      {/* flex-auto (e não flex-1): sem altura fixa no modal, o Safari do iPhone trata a base 0% como zero e espreme o conteúdo. */}
+      <div className={`min-h-0 flex-auto overflow-y-auto overscroll-contain px-5 pt-4 ${footer ? 'pb-4' : 'pb-[max(1rem,env(safe-area-inset-bottom))]'}`}>{open && children}</div>
       {footer && open && <div className="flex shrink-0 gap-2 border-t border-slate-100 bg-white px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">{footer}</div>}
     </dialog>
   )
