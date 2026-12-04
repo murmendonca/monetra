@@ -10,6 +10,9 @@ public class RecurrenceRepository(AppDbContext context) : BaseRepository<Recurre
     public Task<Recurrence?> FindAsync(int workspaceId, int recurrenceId, CancellationToken ct = default) =>
         DbSet.Include(r => r.Group).FirstOrDefaultAsync(r => r.WorkspaceId == workspaceId && r.Id == recurrenceId, ct);
 
+    public async Task<IReadOnlyList<Recurrence>> ListAllForRemovalAsync(int workspaceId, CancellationToken ct = default) =>
+        await DbSet.Where(r => r.WorkspaceId == workspaceId).ToListAsync(ct);
+
     public async Task<IReadOnlyList<Recurrence>> ListByWorkspaceAsync(int workspaceId, CancellationToken ct = default) =>
         await DbSet.AsNoTracking().Include(r => r.Group)
             .Where(r => r.WorkspaceId == workspaceId)

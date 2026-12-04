@@ -9,6 +9,9 @@ namespace Monetra.Infra.Repositories;
 public class InstallmentPlanRepository(AppDbContext context)
     : BaseRepository<InstallmentPlan, int>(context), IInstallmentPlanRepository
 {
+    public async Task<IReadOnlyList<InstallmentPlan>> ListAllForRemovalAsync(int workspaceId, CancellationToken ct = default) =>
+        await DbSet.Where(p => p.WorkspaceId == workspaceId).ToListAsync(ct);
+
     public Task<InstallmentPlan?> FindAsync(int workspaceId, int planId, CancellationToken ct = default) =>
         DbSet.Include(p => p.Group).Include(p => p.Card).FirstOrDefaultAsync(p => p.WorkspaceId == workspaceId && p.Id == planId, ct);
 

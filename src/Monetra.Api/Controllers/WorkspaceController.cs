@@ -36,6 +36,14 @@ public class WorkspaceController(IMediator mediator) : BaseController
         => HandleNoContent(await mediator.Send(new DeleteWorkspaceCommand { WorkspaceId = workspaceId }, ct));
 
     /// <summary>Lista os membros do espaço.</summary>
+    /// <summary>Apaga todos os meses do espaço (e, se pedido, os fixos e parcelamentos). Só o dono.</summary>
+    [HttpPost("{workspaceId:int}/clear-months")]
+    public async Task<IActionResult> ClearMonthsAsync([FromRoute] int workspaceId, [FromBody] ClearWorkspaceMonthsCommand command, CancellationToken ct)
+    {
+        command.WorkspaceId = workspaceId;
+        return HandleResult(await mediator.Send(command, ct));
+    }
+
     [HttpGet("{workspaceId:int}/members")]
     public async Task<IActionResult> ListMembersAsync([FromRoute] int workspaceId, CancellationToken ct)
         => HandleResult(await mediator.Send(new ListWorkspaceMembersQuery { WorkspaceId = workspaceId }, ct));

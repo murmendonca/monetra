@@ -35,3 +35,12 @@ export function useDeleteWorkspace() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: meQueryKey }),
   })
 }
+
+/** Apaga todos os meses do espaço (e, se pedido, os fixos e parcelamentos). Recarrega tudo do espaço. */
+export function useClearWorkspaceMonths() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, includeTemplates }: { id: number; includeTemplates: boolean }) => workspaceService.clearMonths(id, includeTemplates),
+    onSuccess: (_, { id }) => queryClient.invalidateQueries({ queryKey: ['workspaces', id] }),
+  })
+}

@@ -12,4 +12,7 @@ public interface IInstallmentPlanRepository : IBaseRepository<InstallmentPlan, i
 
     /// <summary>Candidatos a ter parcela no mês (já começaram); o filtro fino é do domínio.</summary>
     Task<IReadOnlyList<InstallmentPlan>> ListStartedByAsync(int workspaceId, DateOnly reference, CancellationToken ct = default);
+
+    /// <summary>Todos os parcelamentos do espaço, rastreados para serem apagados.</summary>
+    Task<IReadOnlyList<InstallmentPlan>> ListAllForRemovalAsync(int workspaceId, CancellationToken ct = default);
 }

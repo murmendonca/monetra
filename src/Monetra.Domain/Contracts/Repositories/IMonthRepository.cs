@@ -22,4 +22,7 @@ public interface IMonthRepository : IBaseRepository<Month, int>
 
     /// <summary>Meses já abertos no espaço: referência e se está fechado.</summary>
     Task<IReadOnlyDictionary<DateOnly, bool>> ListReferencesAsync(int workspaceId, CancellationToken ct = default);
+
+    /// <summary>Todos os meses do espaço com lançamentos, compras e anotações, rastreados para serem apagados.</summary>
+    Task<IReadOnlyList<Month>> ListAllForRemovalAsync(int workspaceId, CancellationToken ct = default);
 }

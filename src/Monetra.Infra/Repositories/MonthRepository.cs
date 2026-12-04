@@ -42,6 +42,9 @@ public class MonthRepository(AppDbContext context) : BaseRepository<Month, int>(
     public Task<bool> ExistsAsync(int workspaceId, DateOnly reference, CancellationToken ct = default) =>
         DbSet.AnyAsync(m => m.WorkspaceId == workspaceId && m.Reference == reference, ct);
 
+    public async Task<IReadOnlyList<Month>> ListAllForRemovalAsync(int workspaceId, CancellationToken ct = default) =>
+        await WithEntries().Include(m => m.Notes).AsSplitQuery().Where(m => m.WorkspaceId == workspaceId).ToListAsync(ct);
+
     public async Task<IReadOnlyDictionary<DateOnly, bool>> ListReferencesAsync(int workspaceId, CancellationToken ct = default) =>
         await DbSet.AsNoTracking()
             .Where(m => m.WorkspaceId == workspaceId)
