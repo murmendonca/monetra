@@ -41,4 +41,9 @@ public class MonthRepository(AppDbContext context) : BaseRepository<Month, int>(
 
     public Task<bool> ExistsAsync(int workspaceId, DateOnly reference, CancellationToken ct = default) =>
         DbSet.AnyAsync(m => m.WorkspaceId == workspaceId && m.Reference == reference, ct);
+
+    public async Task<IReadOnlyDictionary<DateOnly, bool>> ListReferencesAsync(int workspaceId, CancellationToken ct = default) =>
+        await DbSet.AsNoTracking()
+            .Where(m => m.WorkspaceId == workspaceId)
+            .ToDictionaryAsync(m => m.Reference, m => m.ClosedAt != null, ct);
 }

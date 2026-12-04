@@ -19,4 +19,7 @@ public interface IMonthRepository : IBaseRepository<Month, int>
     Task<(DateOnly First, DateOnly Last)?> GetRangeAsync(int workspaceId, CancellationToken ct = default);
 
     Task<bool> ExistsAsync(int workspaceId, DateOnly reference, CancellationToken ct = default);
+
+    /// <summary>Meses já abertos no espaço: referência e se está fechado.</summary>
+    Task<IReadOnlyDictionary<DateOnly, bool>> ListReferencesAsync(int workspaceId, CancellationToken ct = default);
 }

@@ -11,6 +11,7 @@ import { NotificationsCard } from '@/components/workspaces/NotificationsCard'
 import { SharingCard } from '@/components/workspaces/SharingCard'
 import { CategoriesCard } from '@/components/groups/CategoriesCard'
 import { GroupsCard } from '@/components/groups/GroupsCard'
+import { ImportCard } from '@/components/workspaces/ImportCard'
 import { WorkspaceForm } from '@/components/workspaces/WorkspaceForm'
 import { useCreateWorkspace } from '@/hooks/useWorkspaces'
 import { workspaceRoleLabel, type Workspace } from '@/models/workspace'
@@ -54,6 +55,7 @@ const sections = [
   ['cartoes', 'Cartões'],
   ['compartilhamento', 'Compartilhamento'],
   ['avisos', 'Avisos'],
+  ['importar', 'Importar planilha'],
 ] as const
 
 type SectionId = (typeof sections)[number][0]
@@ -73,7 +75,7 @@ export function WorkspacesPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Configurações</h1>
-        <p className="mt-1 text-sm text-slate-500">Espaços, grupos, categorias, cartões, quem tem acesso e avisos.</p>
+        <p className="mt-1 text-sm text-slate-500">Espaços, grupos, categorias, cartões, quem tem acesso, avisos e importação da planilha.</p>
       </div>
 
       {/* Filtro: "Todos" mostra a página inteira; os demais, só aquele bloco. Quebra em linhas no celular, sem rolagem lateral. */}
@@ -158,6 +160,12 @@ export function WorkspacesPage() {
       {shows('avisos') && (
         <div id="avisos">
           <NotificationsCard />
+        </div>
+      )}
+
+      {shows('importar') && (
+        <div id="importar">
+          <ImportCard />
         </div>
       )}
 

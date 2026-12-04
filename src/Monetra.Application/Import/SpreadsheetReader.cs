@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using ClosedXML.Excel;
 
-namespace Monetra.Importer;
+namespace Monetra.Application.Import;
 
 /// <summary>
 /// Lê a planilha de gastos mensais no layout das abas mensais:

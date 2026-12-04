@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Monetra.Application.Import;
 using Monetra.Domain.Entities;
 using Monetra.Domain.Enums;
 using Monetra.Infra.Context;
@@ -43,46 +44,17 @@ public class DatabaseImporter(AppDbContext db)
         }
 
         var groups = await db.Groups.Where(g => g.WorkspaceId == workspace.Id).ToListAsync(ct);
-        var month = new Month(workspace.Id, parsed.Year, parsed.Month);
-
-        foreach (var item in parsed.Entries)
+        var month = SpreadsheetMonthBuilder.Build(parsed, workspace.Id, target =>
         {
-            var groupName = TargetGroupNames.For(item.Group);
-            var group = groups.FirstOrDefault(g => g.Name == groupName)
-                        ?? throw new InvalidOperationException($"Grupo \"{groupName}\" não existe no espaço.");
-
-            var entry = month.AddEntry(group, item.Description, item.Amount, item.DueDay, item.Notes, userId);
-            if (item.Paid)
-                entry.MarkPaid(item.DueDay is int day ? month.DueDateFor(day) : month.Reference, userId);
-        }
-
-        foreach (var (title, content) in BuildNotes(parsed))
-            month.AddNote(title, content, userId);
+            var name = TargetGroupNames.For(target);
+            return groups.FirstOrDefault(g => g.Name == name) ?? throw new InvalidOperationException($"Grupo \"{name}\" não existe no espaço.");
+        }, userId);
 
         db.Months.Add(month);
         await db.SaveChangesAsync(ct);
         db.ChangeTracker.Clear();
 
-        var income = parsed.Entries.Where(e => e.Group == TargetGroup.Income).Sum(e => e.Amount);
-        var expense = parsed.Entries.Where(e => e.Group != TargetGroup.Income).Sum(e => e.Amount);
-        return new MonthImportResult(parsed, existing is null ? "importado" : "substituído", parsed.Entries.Count, income, expense);
+        return new MonthImportResult(parsed, existing is null ? "importado" : "substituído", parsed.Entries.Count,
+            SpreadsheetMonthBuilder.Income(parsed), SpreadsheetMonthBuilder.Expense(parsed));
     }
-
-    private const string ReceivablePrefix = "A receber (outros me devendo): ";
-
-    /// <summary>
-    /// "Outros me devendo" vira uma anotação própria; o resto das anotações soltas da aba vira outra, uma linha por item.
-    /// </summary>
-    private static IEnumerable<(string? Title, string Content)> BuildNotes(ParsedMonth parsed)
-    {
-        var loose = parsed.Notes.Where(n => !n.StartsWith(ReceivablePrefix, StringComparison.Ordinal)).ToList();
-        if (loose.Count > 0)
-            yield return ("Anotações da planilha", Fit($"Importado da aba \"{parsed.SheetName}\".\n- " + string.Join("\n- ", loose)));
-
-        foreach (var receivable in parsed.Notes.Where(n => n.StartsWith(ReceivablePrefix, StringComparison.Ordinal)))
-            yield return ("Outros me devendo", Fit("- " + string.Join("\n- ", receivable[ReceivablePrefix.Length..].Split("; "))));
-    }
-
-    private static string Fit(string text) =>
-        text.Length <= MonthNote.ContentMaxLength ? text : text[..(MonthNote.ContentMaxLength - 1)] + "…";
 }

@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace Monetra.Importer;
+namespace Monetra.Application.Import;
 
 /// <summary>Converte o nome da aba ("JANEIRO 2024", "ABRIL", "MARCO 2025") em ano/mês.</summary>
 public static partial class SheetName

@@ -1,4 +1,4 @@
-namespace Monetra.Importer;
+namespace Monetra.Application.Import;
 
 /// <summary>Grupo de destino (mesmos nomes dos grupos padrão do Monetra).</summary>
 public enum TargetGroup

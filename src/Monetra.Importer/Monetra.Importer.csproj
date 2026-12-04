@@ -3,10 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Monetra.Infra\Monetra.Infra.csproj" />
     <ProjectReference Include="..\Monetra.Domain\Monetra.Domain.csproj" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <PackageReference Include="ClosedXML" Version="0.105.0" />
+    <ProjectReference Include="..\Monetra.Application\Monetra.Application.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

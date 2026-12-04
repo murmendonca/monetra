@@ -1,5 +1,5 @@
 using ClosedXML.Excel;
-using Monetra.Importer;
+using Monetra.Application.Import;
 
 namespace Monetra.UnitTests.Importer;
 
@@ -9,7 +9,7 @@ public class SpreadsheetReaderTests
     private static readonly XLColor Green = XLColor.FromTheme(XLThemeColor.Accent6);
     private static readonly XLColor Yellow = XLColor.Yellow;
 
-    private static XLWorkbook BuildWorkbook()
+    internal static XLWorkbook BuildWorkbook()
     {
         var wb = new XLWorkbook();
         var ws = wb.AddWorksheet("NOVEMBRO 2026");

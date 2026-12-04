@@ -17,6 +17,7 @@ Requisitos e decisões: [docs/requisitos.md](docs/requisitos.md). O que já foi 
 - **Espaços compartilhados:** convite por e-mail, papéis dono/editor/leitor; cada lançamento guarda quem criou, alterou e pagou (histórico no menu ⋯).
 - **No celular:** instala como app (PWA) e manda aviso diário dos vencimentos por notificação (Web Push).
 - **Conta:** criar conta com confirmação por e-mail, entrar, mostrar senha e esqueci minha senha.
+- **Importar planilha:** em Configurações › Importar planilha, envia a planilha antiga (.xlsx), confere mês a mês na prévia e importa para o espaço ativo.
 
 ## Estrutura
 
@@ -51,7 +52,9 @@ O script sobe o Supabase local, aplica as migrations e inicia a API e o site. Cr
 
 ## Importar a planilha antiga (opcional)
 
-O importador lê a planilha de gastos mensais (uma aba por mês) e cria os meses e lançamentos num espaço seu:
+Pelo site: **Configurações › Importar planilha**. Escolha o arquivo, confira a prévia (meses novos, que já existem e fechados) e importe para o espaço ativo. Por padrão a importação vai só até o mês atual: os meses futuros da planilha ficam para os fixos e parcelas cadastrados no Monetra, sem lançamento em dobro (desmarque para trazer todos). Quem só visualiza o espaço não importa.
+
+Pela linha de comando (gera também o relatório de conferência em Markdown), o importador lê a planilha de gastos mensais (uma aba por mês) e cria os meses e lançamentos num espaço seu:
 
 ```bash
 dotnet run --project src/Monetra.Importer -- --file "Planilha de gastos mensais.xlsx" --email voce@exemplo.com
@@ -59,7 +62,7 @@ dotnet run --project src/Monetra.Importer -- --file "Planilha de gastos mensais.
 
 - A conta precisa ter entrado no site pelo menos uma vez. O espaço padrão é "Planilha" (troque com `--workspace "Casa"`); ele é criado se não existir.
 - Regras: só células de valor em verde contam como pagas; abas sem ano são de 2023; abas "(2)", "(3)" são ignoradas; anotações soltas e "outros me devendo" viram anotação do mês; "valor gasto em dinheiro" vai para o grupo Dinheiro; cartões entram como lançamentos do grupo Cartões (sem criar cadastro de cartão).
-- Meses que já existem são pulados; `--replace` substitui. `--dry-run` só lê e gera o relatório.
+- Meses que já existem são pulados; `--replace` (no site, "Substituir os meses que já existem") substitui. Meses fechados nunca são substituídos pelo site. `--dry-run` só lê e gera o relatório.
 - O relatório de conferência (total importado × total da planilha, mês a mês) fica em `import-reports/`, fora do git.
 - Por padrão grava no Supabase local; para outro banco use `--connection` ou a variável `MONETRA_DB`.
 

@@ -104,7 +104,7 @@ sudo journalctl -u monetra-api -n 50        # logs da API
 ```
 
 - Abra https://monetra.lojababychic.com.br, crie a conta e confirme pelo e-mail.
-- Opcional: importe a planilha no banco da nuvem: `dotnet run --project src/Monetra.Importer -- --file "Planilha de gastos mensais.xlsx" --email <seu e-mail> --connection "<connection string do monetra_app>"`.
+- Opcional: importe a planilha em **Configurações › Importar planilha** (ou pela linha de comando, ver o [README](../README.md#importar-a-planilha-antiga-opcional)).
 - No iPhone: Compartilhar → Adicionar à Tela de Início, depois ative os avisos em Configurações.
 
 ## Depois

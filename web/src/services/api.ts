@@ -20,11 +20,14 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   const response = await fetch(`${env.apiUrl}/api/v1${path}`, {
     method,
     headers: {
-      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      ...(body !== undefined && !(body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    body: body instanceof FormData ? body : body !== undefined ? JSON.stringify(body) : undefined,
   })
+
+  // O Nginx corta envios grandes antes da API, sem o formato de erro dela.
+  if (response.status === 413) throw new ApiError(413, 'O arquivo é grande demais.')
 
   if (response.status === 204) return undefined as T
 
