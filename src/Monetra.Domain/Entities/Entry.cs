@@ -95,6 +95,45 @@ public class Entry : Entity<int>, IUserAudited
         UpdatedBy = userId;
     }
 
+    /// <summary>
+    /// Transforma este lançamento avulso na parcela <paramref name="currentNumber"/> de um parcelamento novo
+    /// (ex.: "parcela 6/10" que veio da planilha). O parcelamento começa neste mês; os meses anteriores não mudam.
+    /// </summary>
+    public InstallmentPlan ConvertToInstallments(int currentNumber, int totalInstallments, Guid userId)
+    {
+        EnsureMonthOpen();
+        EnsureStandalone();
+
+        if (totalInstallments < 2)
+            throw new DomainException("Um parcelamento precisa de pelo menos 2 parcelas.");
+
+        var plan = new InstallmentPlan(Group ?? throw new DomainException("Grupo do lançamento não carregado."),
+            Description, Amount, totalInstallments, currentNumber, Month!.Reference, DueDay, Notes, userId);
+        LinkToInstallment(plan, currentNumber, userId);
+        return plan;
+    }
+
+    /// <summary>Liga um lançamento avulso a um parcelamento como a parcela informada (o valor e os dados do lançamento ficam como estão).</summary>
+    public void LinkToInstallment(InstallmentPlan plan, int number, Guid userId)
+    {
+        EnsureMonthOpen();
+        EnsureStandalone();
+
+        if (plan.WorkspaceId != WorkspaceId)
+            throw new DomainException("Parcelamento de outro espaço.");
+
+        InstallmentPlan = plan;
+        InstallmentPlanId = plan.Id == 0 ? null : plan.Id;
+        InstallmentNumber = number;
+        UpdatedBy = userId;
+    }
+
+    private void EnsureStandalone()
+    {
+        if (IsGenerated)
+            throw new DomainException("Este lançamento já é um fixo, uma parcela ou uma fatura de cartão.");
+    }
+
     public decimal PurchasesTotal => _purchases.Sum(p => p.Amount);
 
     /// <summary>Quanto do total declarado ainda não foi detalhado em compras (nunca negativo).</summary>

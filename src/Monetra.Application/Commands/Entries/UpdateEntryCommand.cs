@@ -20,4 +20,12 @@ public class UpdateEntryCommand : BaseCommand<EntryResponse>
 
     /// <summary>Categoria opcional (nulo = sem categoria).</summary>
     public int? CategoryId { get; set; }
+
+    /// <summary>
+    /// Só para lançamento avulso: transforma em parcelamento, sendo este lançamento a parcela <see cref="CurrentInstallment"/>
+    /// de <see cref="TotalInstallments"/>. As parcelas seguintes entram nos meses abertos depois deste.
+    /// </summary>
+    public int? CurrentInstallment { get; set; }
+
+    public int? TotalInstallments { get; set; }
 }

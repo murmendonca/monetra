@@ -124,4 +124,7 @@ export interface EntryInput {
   dueDay: number | null
   notes: string | null
   categoryId: number | null
+  /** Só ao editar um lançamento avulso: vira a parcela atual de um parcelamento novo. */
+  currentInstallment?: number | null
+  totalInstallments?: number | null
 }

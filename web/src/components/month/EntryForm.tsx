@@ -42,6 +42,17 @@ interface EntryFormProps {
 
 const shortMonths = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
 
+/** "parcela 6/10" (ou "6//10") anotado na observação, como vem da planilha importada. */
+const notedInstallmentPattern = /parcela\s*(\d{1,3})\s*\/{1,2}\s*(\d{1,3})/i
+
+/** Tira o "parcela 6/10" da observação quando o lançamento vira parcelamento (o número passa a aparecer sozinho). */
+function withoutNotedInstallment(notes: string) {
+  return notes
+    .replace(notedInstallmentPattern, '')
+    .replace(/^[\s;,·-]+|[\s;,·-]+$/g, '')
+    .replace(/\s*[;,]\s*[;,]\s*/g, '; ')
+}
+
 function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
   return (
     <div role="radiogroup" aria-label={label} className="flex rounded-lg bg-slate-100 p-0.5 text-sm">
@@ -107,7 +118,10 @@ export function EntryForm({ formId, year, month, groups: baseGroups, bills, clos
   const [dueDay, setDueDay] = useState(entry?.dueDay?.toString() ?? '')
   const [notes, setNotes] = useState(entry?.notes ?? '')
   const [repeat, setRepeat] = useState<Repeat>('once')
-  const [parcels, setParcels] = useState('2')
+  // Na edição, "parcela 6/10" anotada na observação já preenche a parcela atual e o total.
+  const notedInstallment = entry?.notes?.match(notedInstallmentPattern)
+  const [parcels, setParcels] = useState(notedInstallment?.[2] ?? '2')
+  const [currentParcel, setCurrentParcel] = useState(notedInstallment?.[1] ?? '1')
   const [limited, setLimited] = useState(false)
   const [monthsText, setMonthsText] = useState('3')
   const [paid, setPaid] = useState(false)
@@ -118,12 +132,16 @@ export function EntryForm({ formId, year, month, groups: baseGroups, bills, clos
     (c) => c.active || c.id === entry?.categoryId,
   )
   const linked = entry ? (entry.recurrenceId ? 'fixo' : entry.installmentPlanId ? 'parcelamento' : null) : null
+  /** Lançamento avulso sendo editado: pode virar parcelamento. */
+  const convertible = editing && !linked && entry.cardId === null
+  const converting = convertible && repeat === 'installments'
   const [localError, setLocalError] = useState<string | null>(null)
 
   // Ao trocar de tipo, o grupo escolhido pode não valer mais: cai no primeiro do tipo.
   const effectiveGroupId = kindGroups.some((g) => g.id === groupId) ? groupId : (kindGroups[0]?.id ?? 0)
   const parsedAmount = parseCurrency(amount)
   const parcelCount = Math.max(2, Math.min(480, Number(parcels) || 2))
+  const currentNumber = Math.max(1, Number(currentParcel) || 1)
   const monthCount = Math.max(1, Math.min(480, Number(monthsText) || 1))
   const isCard = kind === 'card'
   const allowsPaid = !editing && !isCard && repeat === 'once'
@@ -148,6 +166,13 @@ export function EntryForm({ formId, year, month, groups: baseGroups, bills, clos
         : `${value} por mês durante ${monthCount} meses, de ${shortMonths[month - 1]}/${String(year).slice(2)} a ${shortMonths[last.month - 1]}/${String(last.year).slice(2)} (total ${formatCurrency(parsedAmount * monthCount)}).`
     }
     if (repeat === 'monthly') return `Entra todo mês a partir de ${monthLabel(year, month).toLowerCase()}, até você encerrar: ${value} por mês.`
+    if (converting) {
+      if (currentNumber > parcelCount) return null
+      if (currentNumber === parcelCount) return `Este lançamento vira a última parcela (${parcelCount}/${parcelCount}). Nada é lançado nos meses seguintes.`
+      const next = shiftMonth(year, month, 1)
+      const last = shiftMonth(year, month, parcelCount - currentNumber)
+      return `Este lançamento vira a parcela ${currentNumber}/${parcelCount}. As parcelas ${currentNumber + 1} a ${parcelCount}, de ${value}, entram de ${shortMonths[next.month - 1]}/${String(next.year).slice(2)} a ${shortMonths[last.month - 1]}/${String(last.year).slice(2)}; os meses anteriores não mudam.`
+    }
     if (repeat === 'installments') {
       const last = shiftMonth(year, month, parcelCount - 1)
       return `${parcelCount} parcelas de ${value} (total ${formatCurrency(parsedAmount * parcelCount)}), de ${shortMonths[month - 1]}/${String(year).slice(2)} a ${shortMonths[last.month - 1]}/${String(last.year).slice(2)}.`
@@ -178,6 +203,19 @@ export function EntryForm({ formId, year, month, groups: baseGroups, bills, clos
       return onSubmit({ type: 'recurrence', input: { ...common, amount: parsedAmount, months: limited ? monthCount : null } }, keepOpen)
     if (!editing && repeat === 'installments')
       return onSubmit({ type: 'plan', input: { ...common, installmentAmount: parsedAmount, totalInstallments: parcelCount } }, keepOpen)
+    if (converting) {
+      if (currentNumber > parcelCount) return setLocalError('A parcela atual não pode passar do total de parcelas.')
+      const cleanNotes = withoutNotedInstallment(notes.trim())
+      return onSubmit(
+        {
+          type: 'entry',
+          input: { ...common, notes: cleanNotes || null, amount: parsedAmount, currentInstallment: currentNumber, totalInstallments: parcelCount },
+          paid,
+          scope: 'this',
+        },
+        keepOpen,
+      )
+    }
     onSubmit({ type: 'entry', input: { ...common, amount: parsedAmount }, paid, scope: linked ? scope : 'this' }, keepOpen)
   }
 
@@ -325,6 +363,20 @@ export function EntryForm({ formId, year, month, groups: baseGroups, bills, clos
             />
           </div>
         )}
+        {convertible && (
+          <div className="min-w-0">
+            <span className="mb-1 block text-sm font-medium text-slate-700">Repetição</span>
+            <Segmented
+              label="Repetição"
+              value={repeat === 'installments' ? 'installments' : 'once'}
+              onChange={setRepeat}
+              options={[
+                ['once', 'Só este mês'],
+                ['installments', 'Parcelado'],
+              ]}
+            />
+          </div>
+        )}
         {!editing && (
           <div className="min-w-0">
             <span className="mb-1 block text-sm font-medium text-slate-700">Repetição</span>
@@ -388,6 +440,46 @@ export function EntryForm({ formId, year, month, groups: baseGroups, bills, clos
           </div>
           <p className="pb-2 text-xs text-slate-500">{isCard ? 'As próximas parcelas entram nas faturas dos meses seguintes.' : 'As próximas parcelas entram nos meses seguintes.'}</p>
         </div>
+      )}
+
+      {converting && (
+        <div className="flex items-end gap-2">
+          <div className="w-24">
+            <label htmlFor={`${formId}-current-parcel`} className="mb-1 block text-sm font-medium text-slate-700">
+              Parcela
+            </label>
+            <input
+              id={`${formId}-current-parcel`}
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              value={currentParcel}
+              onChange={(e) => setCurrentParcel(onlyDigits(e.target.value))}
+              className={inputClass}
+            />
+          </div>
+          <span className="pb-3 text-sm text-slate-500">de</span>
+          <div className="w-24">
+            <label htmlFor={`${formId}-total-parcels`} className="mb-1 block text-sm font-medium text-slate-700">
+              Total
+            </label>
+            <input
+              id={`${formId}-total-parcels`}
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              value={parcels}
+              onChange={(e) => setParcels(onlyDigits(e.target.value))}
+              className={inputClass}
+            />
+          </div>
+        </div>
+      )}
+
+      {convertible && !converting && notedInstallment && (
+        <p className="rounded-lg bg-sky-50 px-3 py-2.5 text-sm text-sky-900">
+          A observação diz parcela {notedInstallment[1]}/{notedInstallment[2]}. Marque <strong>Parcelado</strong> para o Monetra lançar as próximas parcelas sozinho.
+        </p>
       )}
 
       {text && <p className="rounded-lg bg-slate-50 px-3 py-2.5 text-sm text-slate-600">{text}</p>}

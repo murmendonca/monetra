@@ -69,7 +69,9 @@ export function useMonthActions(workspaceId: number, year: number, month: number
     updateEntry: useMutation({
       mutationFn: ({ entryId, input }: { entryId: number; input: EntryInput }) =>
         monthService.updateEntry(workspaceId, entryId, input),
-      onSuccess: refresh,
+      // Virar parcelamento também lança parcelas nos meses seguintes e cria o parcelamento: recarrega tudo do espaço.
+      onSuccess: (_, { input }) =>
+        input.totalInstallments ? queryClient.invalidateQueries({ queryKey: ['workspaces', workspaceId] }) : refresh(),
     }),
     setPaid: useMutation({
       mutationFn: ({ entryId, paid }: { entryId: number; paid: boolean }) => monthService.setPaid(workspaceId, entryId, paid),
