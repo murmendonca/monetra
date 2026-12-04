@@ -13,10 +13,18 @@ import { Figure } from '@/components/dashboard/Figure'
 import { Alert } from '@/components/ui/Alert'
 import { useDashboard } from '@/hooks/useDashboard'
 import { useWorkspace } from '@/hooks/useWorkspace'
-import { currentMonth, formatCurrency, monthLabel, shiftMonth } from '@/lib/format'
+import { currentMonth, formatCurrency, monthLabel, shiftMonth, todayIso } from '@/lib/format'
 import type { Dashboard, Period } from '@/models/dashboard'
 
 type PeriodKey = 'month' | '6m' | '12m' | 'year' | 'all'
+
+const today = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
+
+/** "quinta-feira, 4 de dezembro" no fuso de São Paulo (todayIso já resolve o dia certo). */
+function todayLabel() {
+  const [y, m, d] = todayIso().split('-').map(Number)
+  return today.format(new Date(Date.UTC(y, m - 1, d)))
+}
 
 const periodOptions: { key: PeriodKey; label: string }[] = [
   { key: 'month', label: 'Este mês' },
@@ -54,7 +62,10 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-4 sm:space-y-5">
-      <h1 className="text-2xl font-bold tracking-tight">Início</h1>
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight">Início</h1>
+        <p className="mt-0.5 text-sm text-slate-500 first-letter:uppercase">{todayLabel()}</p>
+      </div>
 
       {/* Cada fileira é uma grade própria: os cards lado a lado têm a mesma altura e o conteúdo começa na mesma linha. */}
       <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-2 xl:grid-cols-3">
@@ -121,8 +132,8 @@ export function DashboardPage() {
             <PeriodSummary data={data} single={single} />
 
             <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-2">
-              <GroupBreakdown groups={data.groups} />
-              <TopExpenses items={data.topExpenses} />
+              <GroupBreakdown groups={data.groups} single={single} />
+              <TopExpenses items={data.topExpenses} groupIds={new Map(data.groups.map((g) => [g.name, g.groupId]))} />
             </div>
 
             {/* Categorias só aparecem quando já se usa: sem nenhuma, seria um card só com "Sem categoria". */}

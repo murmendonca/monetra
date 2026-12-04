@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useToast } from '@/hooks/useToast'
 import { useCards } from '@/hooks/useCards'
@@ -16,7 +16,7 @@ import { UpcomingDue } from '@/components/month/UpcomingDue'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
-import { TrashIcon } from '@/components/ui/icons'
+import { PlusIcon, TrashIcon } from '@/components/ui/icons'
 import { useGroupActions, useGroups, useMonth, useMonthActions } from '@/hooks/useMonth'
 import { useInstallmentPlans, useRecurrences, useTemplateActions } from '@/hooks/useTemplates'
 import { SeriesInfo } from '@/components/month/SeriesInfo'
@@ -53,16 +53,55 @@ function MonthContent({ year, month }: { year: number; month: number }) {
 
   return (
     <div className={`space-y-4 sm:space-y-5 ${canEdit ? 'pb-20 sm:pb-0' : ''}`}>
-      <div className="flex items-center justify-between gap-2">
-        <MonthNavigator year={year} month={month} />
-        {view?.detail && canEdit && <CloseMonthButton detail={view.detail} actions={actions} />}
-      </div>
+      {/* Com o mês aberto, o cabeçalho vem de OpenedMonth, que tem as ações (fechar, novo lançamento). */}
+      {!view?.detail && <MonthHeader year={year} month={month} />}
 
-      {isLoading && <p className="text-sm text-slate-500">Carregando…</p>}
+      {isLoading && <MonthSkeleton />}
       {error && <Alert>{error.message}</Alert>}
 
       {view && !view.opened && <OpenMonthCard view={view} canEdit={canEdit} actions={actions} />}
       {view?.detail && <OpenedMonth detail={view.detail} groups={groups} canEdit={canEdit} actions={actions} />}
+    </div>
+  )
+}
+
+function MonthHeader({ year, month, children }: { year: number; month: number; children?: ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <MonthNavigator year={year} month={month} />
+      {children && <div className="flex shrink-0 items-center gap-2">{children}</div>}
+    </div>
+  )
+}
+
+/** Mesma silhueta da tela pronta (resumo + lista), para a página não pular quando os dados chegam. */
+function MonthSkeleton() {
+  const block = 'animate-pulse rounded bg-slate-200/70'
+  return (
+    <div aria-busy="true" aria-label="Carregando o mês" className="space-y-4 sm:space-y-5">
+      <div className="grid grid-cols-2 overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-slate-200 lg:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="space-y-2.5 p-3.5 sm:p-4">
+            <div className={`${block} h-3 w-20`} />
+            <div className={`${block} h-6 w-28`} />
+            <div className={`${block} h-2.5 w-16`} />
+          </div>
+        ))}
+      </div>
+      <div className="overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-slate-200">
+        <div className="border-b border-slate-200 p-3">
+          <div className={`${block} h-9 w-full lg:w-80`} />
+        </div>
+        {[0, 1, 2, 3, 4, 5].map((i) => (
+          <div key={i} className="flex items-center gap-3 border-b border-slate-100 px-4 py-3.5 last:border-0">
+            <div className="flex-1 space-y-2">
+              <div className={`${block} h-3.5 w-40 max-w-full`} />
+              <div className={`${block} h-2.5 w-24`} />
+            </div>
+            <div className={`${block} h-8 w-20`} />
+          </div>
+        ))}
+      </div>
     </div>
   )
 }
@@ -216,8 +255,25 @@ function OpenedMonth({ detail, groups, canEdit, actions }: { detail: MonthDetail
 
   const actionError = actions.setPaid.error ?? actions.deleteEntry.error ?? actions.setClosed.error
 
+  function openCreate(groupId?: number) {
+    saving.forEach((m) => m.reset())
+    setEditor({ mode: 'create', groupId })
+  }
+
   return (
     <>
+      <MonthHeader year={detail.year} month={detail.month}>
+        {canEdit && <CloseMonthButton detail={detail} actions={actions} />}
+        {/* No celular quem lança é o botão flutuante, ao alcance do polegar. */}
+        {!readOnly && (
+          <span className="hidden sm:contents">
+            <Button onClick={() => openCreate()}>
+              <PlusIcon className="size-4" /> Novo lançamento
+            </Button>
+          </span>
+        )}
+      </MonthHeader>
+
       {closed && <Alert tone="info">Mês fechado: reabra para fazer alterações.</Alert>}
       {actionError && <Alert>{actionError.message}</Alert>}
 
@@ -241,10 +297,7 @@ function OpenedMonth({ detail, groups, canEdit, actions }: { detail: MonthDetail
           onEdit={openEntry}
           onDelete={handleDelete}
           onHistory={setHistory}
-          onAdd={(groupId) => {
-            saving.forEach((m) => m.reset())
-            setEditor({ mode: 'create', groupId })
-          }}
+          onAdd={openCreate}
         />
 
         <div className="grid gap-5 md:grid-cols-2 xl:sticky xl:top-6 xl:grid-cols-1">

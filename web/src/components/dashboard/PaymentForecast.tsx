@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { ChevronRightIcon } from '@/components/ui/icons'
 import { useInstallmentOutlook } from '@/hooks/useDashboard'
 import { useMonth } from '@/hooks/useMonth'
 import { useRecurrences } from '@/hooks/useTemplates'
@@ -46,8 +47,8 @@ export function PaymentForecast({ workspaceId, year, month }: { workspaceId: num
       title="Próximos pagamentos"
       description="O que ainda vai sair"
       actions={
-        <Link to={`/mes/${year}/${month}`} className="flex min-h-11 items-center rounded-lg px-2 text-sm font-semibold text-brand-700 hover:bg-brand-50">
-          Pagar contas
+        <Link to={`/mes/${year}/${month}`} className="flex min-h-11 items-center gap-0.5 rounded-lg px-2 text-sm font-semibold whitespace-nowrap text-brand-700 hover:bg-brand-50">
+          Pagar <ChevronRightIcon className="size-4" />
         </Link>
       }
     >
@@ -101,7 +102,7 @@ export function PaymentForecast({ workspaceId, year, month }: { workspaceId: num
             <ValueRow
               label="Gastos previstos"
               value={formatCurrency(nextExpense)}
-              hint={nextDetail ? 'mês já aberto' : `fixos ${formatCurrency(fixedExpense)} + parcelas ${formatCurrency(installments)}`}
+              hint={nextDetail ? 'mês já aberto' : estimateHint(fixedExpense, installments)}
             />
             {nextIncome > 0 && <ValueRow label="Entradas previstas" value={formatCurrency(nextIncome)} />}
             {nextIncome > 0 && <ValueRow label="Sobra prevista" value={formatCurrency(nextIncome - nextExpense)} tone={nextIncome - nextExpense < 0 ? 'negative' : 'positive'} />}
@@ -114,6 +115,14 @@ export function PaymentForecast({ workspaceId, year, month }: { workspaceId: num
 }
 
 const ym = (year: number, month: number) => year * 12 + month
+
+/** De onde vem a estimativa, sem listar parte zerada ("fixos R$ 0,00 + ..."). */
+function estimateHint(fixed: number, installments: number) {
+  if (fixed > 0 && installments > 0) return `fixos ${formatCurrency(fixed)} + parcelas ${formatCurrency(installments)}`
+  if (installments > 0) return 'só parcelas cadastradas'
+  if (fixed > 0) return 'só fixos cadastrados'
+  return 'nenhum fixo ou parcela cadastrado'
+}
 
 function rank(entry: Entry) {
   return entry.status === 'Overdue' ? 0 : 1

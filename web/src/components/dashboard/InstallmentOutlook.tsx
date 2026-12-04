@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useInstallmentOutlook } from '@/hooks/useDashboard'
 import { useRecurrences } from '@/hooks/useTemplates'
+import { ChevronRightIcon } from '@/components/ui/icons'
 import { formatCurrency, monthLabel } from '@/lib/format'
 import { Figure } from './Figure'
 import { Panel } from './Panel'
@@ -29,8 +30,8 @@ export function InstallmentOutlook({ workspaceId, onManage }: { workspaceId: num
       title="Fixos e parcelas"
       description="Do mês atual em diante."
       actions={
-        <button onClick={onManage} className="min-h-11 rounded-lg px-2 text-sm font-semibold text-brand-700 hover:bg-brand-50">
-          Gerenciar
+        <button onClick={onManage} className="flex min-h-11 items-center gap-0.5 rounded-lg px-2 text-sm font-semibold whitespace-nowrap text-brand-700 hover:bg-brand-50">
+          Gerenciar <ChevronRightIcon className="size-4" />
         </button>
       }
     >
@@ -45,9 +46,10 @@ export function InstallmentOutlook({ workspaceId, onManage }: { workspaceId: num
 
       {data.items.length > 0 && (
         <>
-          <h3 className="mt-5 text-sm font-semibold text-slate-700">
-            Parcelas em andamento <span className="font-normal text-slate-400">· {formatCurrency(data.currentMonthAmount)} neste mês</span>
-          </h3>
+          <div className="mt-5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-t border-slate-100 pt-4">
+            <h3 className="text-sm font-semibold whitespace-nowrap text-slate-900">Parcelas em andamento</h3>
+            <span className="shrink-0 text-xs text-slate-500 tabular-nums">{formatCurrency(data.currentMonthAmount)} neste mês</span>
+          </div>
           <ul className="mt-1 divide-y divide-slate-100">
             {items.map((item) => (
               <li key={`${item.description}-${item.lastYear}-${item.lastMonth}`} className="flex items-center gap-3 py-2.5">
@@ -62,11 +64,11 @@ export function InstallmentOutlook({ workspaceId, onManage }: { workspaceId: num
             ))}
           </ul>
           {data.items.length > VISIBLE_ITEMS && (
-            <button onClick={() => setShowAll((v) => !v)} className="mt-1 min-h-11 text-sm font-medium text-brand-700 hover:underline">
+            <button onClick={() => setShowAll((v) => !v)} className="mt-1 flex min-h-11 items-center self-start text-sm font-medium text-brand-700 hover:underline">
               {showAll ? 'Mostrar menos' : `Ver todas (${data.items.length})`}
             </button>
           )}
-          {imported && <p className="mt-auto pt-2 text-xs text-slate-500">Parcelas da planilha são estimadas pela última anotação "parcela n/total" de cada lançamento.</p>}
+          {imported && <p className="mt-2 text-xs text-slate-500">Parcelas da planilha são estimadas pela última anotação "parcela n/total" de cada lançamento.</p>}
         </>
       )}
     </Panel>

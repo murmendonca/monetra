@@ -27,10 +27,11 @@ export interface Insight {
 }
 
 /** Leituras curtas em texto, no lugar de gráfico: uma bolinha de cor diz se é bom, atenção ou problema. */
-export function InsightList({ items }: { items: Insight[] }) {
+/** `columns`: em duas colunas quando o card ocupa a largura toda (frases curtas numa linha longa ficam soltas). */
+export function InsightList({ items, columns = false }: { items: Insight[]; columns?: boolean }) {
   if (items.length === 0) return null
   return (
-    <ul className="space-y-2.5">
+    <ul className={columns ? 'grid gap-x-8 gap-y-2.5 md:grid-cols-2' : 'space-y-2.5'}>
       {items.map((item) => (
         <li key={item.key} className="flex gap-2.5 text-sm text-slate-700">
           <span aria-hidden className={`mt-1.5 size-2 shrink-0 rounded-full ${dots[item.tone]}`} />

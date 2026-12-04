@@ -2,6 +2,7 @@ import { useRef, useState, type MouseEvent, type PointerEvent } from 'react'
 import { ActionMenu, type MenuAction } from '@/components/ui/ActionMenu'
 import { CheckIcon, PencilIcon, PlusIcon, ReceiptIcon, SearchIcon, HistoryIcon, TrashIcon } from '@/components/ui/icons'
 import { daysBetween, formatCurrency, formatDayMonth, todayIso } from '@/lib/format'
+import { GroupDot } from '@/components/ui/GroupDot'
 import type { Category, Entry, Group } from '@/models/month'
 
 type Filter = 'all' | 'open' | 'overdue' | 'paid'
@@ -156,7 +157,7 @@ export function EntryList({ groups, categories, entries, readOnly, busyEntryId, 
 
   return (
     <div className="overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-slate-200">
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 p-2.5 sm:p-3">
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white p-2.5 sm:p-3">
         <div role="radiogroup" aria-label="Mostrar lançamentos" className="flex w-full rounded-lg bg-slate-100 p-0.5 text-sm lg:w-auto">
           {filterOptions.map(([value, label]) => (
             <button
@@ -174,7 +175,7 @@ export function EntryList({ groups, categories, entries, readOnly, busyEntryId, 
           ))}
         </div>
 
-        <label className="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-lg px-2.5 ring-1 ring-slate-300 focus-within:ring-2 focus-within:ring-brand-600 lg:max-w-60">
+        <label className="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-lg px-2.5 ring-1 ring-slate-300 focus-within:ring-2 focus-within:ring-brand-600 lg:max-w-72">
           <SearchIcon className="size-4 shrink-0 text-slate-400" />
           <span className="sr-only">Buscar lançamento</span>
           <input
@@ -187,7 +188,7 @@ export function EntryList({ groups, categories, entries, readOnly, busyEntryId, 
         </label>
 
         <div role="radiogroup" aria-label="Agrupar por" className="flex shrink-0 items-center gap-2 text-sm text-slate-500 lg:ml-auto">
-          <span className="hidden xl:inline">Agrupar por</span>
+          <span className="hidden 2xl:inline">Agrupar por</span>
           <div className="flex rounded-lg bg-slate-100 p-0.5">
             {(
               [
@@ -210,17 +211,9 @@ export function EntryList({ groups, categories, entries, readOnly, busyEntryId, 
           </div>
         </div>
 
-        {!readOnly && (
-          <button
-            onClick={() => onAdd()}
-            className="hidden min-h-9 shrink-0 items-center gap-1.5 rounded-lg bg-brand-700 px-3 text-sm font-semibold text-white hover:bg-brand-800 sm:inline-flex"
-          >
-            <PlusIcon className="size-4" /> Novo lançamento
-          </button>
-        )}
       </div>
 
-      <div className={`hidden border-b border-slate-200 py-2 pl-4 text-xs font-medium text-slate-500 ${columns}`} aria-hidden="true">
+      <div className={`hidden border-b border-slate-200 py-2 pl-4 text-xs font-medium text-slate-500 md:pl-5 ${columns}`} aria-hidden="true">
         <span>Descrição</span>
         <span className="text-center">Vencimento</span>
         <span className="text-center">Situação</span>
@@ -316,14 +309,18 @@ function SectionBlock({
   const headingId = `section-${section.key}`
 
   return (
-    <section aria-labelledby={headingId}>
-      {/* Celular: nome inteiro em cima e o resumo embaixo. Desktop: o total cai na coluna Valor e o "Pagar todos" na de Ações. */}
-      <div className={`flex items-center gap-3 border-b border-slate-200 bg-slate-50 py-2 pr-4 pl-4 md:gap-0 md:pr-0 ${columns}`}>
-        <div className="min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-2 md:col-span-3 md:pr-4">
-          <h2 id={headingId} className={`leading-snug font-semibold break-words sm:truncate ${section.tone === 'danger' ? 'text-red-700' : 'text-slate-900'}`}>
-            {section.title}
+    <section aria-labelledby={headingId} className="-mt-px">
+      {/* Celular: nome e resumo à esquerda, total e "Pagar todos" empilhados à direita. Desktop: o total cai na coluna Valor e o "Pagar todos" na de Ações. */}
+      <div className={`flex items-start gap-3 border-y border-slate-200 bg-slate-50/80 py-2.5 pr-3 pl-4 md:items-center md:gap-0 md:py-2 md:pr-0 md:pl-5 ${columns}`}>
+        <div className="min-w-0 flex-1 md:col-span-3 md:flex md:items-baseline md:gap-2 md:pr-4">
+          <h2
+            id={headingId}
+            className={`flex items-center gap-2 text-[15px] leading-snug font-semibold md:min-w-0 ${section.tone === 'danger' ? 'text-red-700' : 'text-slate-900'}`}
+          >
+            {group && group.kind !== 'Income' && <GroupDot groupId={group.id} />}
+            <span className="min-w-0 break-words md:truncate">{section.title}</span>
           </h2>
-          <p className="shrink-0 text-xs text-slate-500">
+          <p className="mt-0.5 shrink-0 text-xs text-slate-500 md:mt-0">
             {items.length === 1 ? '1 lançamento' : `${items.length} lançamentos`}
             {group && all.length > 0 && (
               <span className={open === 0 ? 'text-emerald-700' : ''}>
@@ -339,22 +336,22 @@ function SectionBlock({
             )}
           </p>
         </div>
-        <span className="order-last shrink-0 text-right font-semibold whitespace-nowrap text-slate-900 tabular-nums md:order-none md:pr-4">
-          {formatCurrency(sum(group ? all : items))}
-        </span>
-        {!readOnly && group && openItems.length > 1 && (
-          <button
-            onClick={async () => {
-              setPayingAll(true)
-              await onPayAll(openItems)
-              setPayingAll(false)
-            }}
-            disabled={payingAll}
-            className="min-h-8 shrink-0 rounded-lg px-2.5 text-xs font-semibold whitespace-nowrap text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-50 disabled:opacity-60 md:justify-self-center"
-          >
-            {payingAll ? (isIncome ? 'Recebendo…' : 'Pagando…') : isIncome ? 'Receber todos' : 'Pagar todos'}
-          </button>
-        )}
+        <div className="flex shrink-0 flex-col items-end gap-1.5 md:contents">
+          <span className="text-right font-semibold whitespace-nowrap text-slate-900 tabular-nums md:pr-4">{formatCurrency(sum(group ? all : items))}</span>
+          {!readOnly && group && openItems.length > 1 && (
+            <button
+              onClick={async () => {
+                setPayingAll(true)
+                await onPayAll(openItems)
+                setPayingAll(false)
+              }}
+              disabled={payingAll}
+              className="min-h-8 rounded-lg bg-white px-2.5 text-xs font-semibold whitespace-nowrap text-emerald-800 ring-1 ring-emerald-200 transition-colors hover:bg-emerald-50 disabled:opacity-60 md:justify-self-center"
+            >
+              {payingAll ? (isIncome ? 'Recebendo…' : 'Pagando…') : isIncome ? 'Receber todos' : 'Pagar todos'}
+            </button>
+          )}
+        </div>
       </div>
 
       {items.length > 0 && (
@@ -364,6 +361,7 @@ function SectionBlock({
               key={entry.id}
               entry={entry}
               groupName={showGroup ? (groupName.get(entry.groupId) ?? null) : null}
+              groupDot={showGroup && entry.kind !== 'Income'}
               categoryName={entry.categoryId ? (categoryName.get(entry.categoryId) ?? null) : null}
               today={today}
               readOnly={readOnly}
@@ -380,7 +378,7 @@ function SectionBlock({
       {canAdd && group && (
         <button
           onClick={() => onAdd(group.id)}
-          className={`flex min-h-11 w-full items-center gap-2 px-4 text-sm font-medium text-brand-700 hover:bg-brand-50 ${items.length > 0 ? 'border-t border-slate-100' : ''}`}
+          className={`flex min-h-11 w-full items-center gap-2 px-4 text-sm font-medium text-brand-700 transition-colors hover:bg-brand-50 md:px-5 ${items.length > 0 ? 'border-t border-slate-100' : ''}`}
         >
           <PlusIcon className="size-4" /> Adicionar em {group.name}
         </button>
@@ -392,6 +390,7 @@ function SectionBlock({
 function EntryRow({
   entry,
   groupName,
+  groupDot,
   categoryName,
   today,
   readOnly,
@@ -403,6 +402,7 @@ function EntryRow({
 }: {
   entry: Entry
   groupName: string | null
+  groupDot: boolean
   categoryName: string | null
   today: string
   readOnly: boolean
@@ -413,7 +413,6 @@ function EntryRow({
   onHistory: (entry: Entry) => void
 }) {
   const isPaid = entry.status === 'Paid'
-  const isOverdue = entry.status === 'Overdue'
   const isIncome = entry.kind === 'Income'
   const sit = situation(entry, today)
   const menu: MenuAction[] = [
@@ -429,7 +428,7 @@ function EntryRow({
   const due = entry.dueDate ? formatDayMonth(entry.dueDate) : null
 
   const swipe = useSwipeToPay(!readOnly && !busy, () => onTogglePaid(entry))
-  const amountClass = isPaid ? 'text-slate-400' : isOverdue ? 'font-semibold text-red-700' : isIncome ? 'font-semibold text-emerald-700' : 'font-semibold text-slate-900'
+  const amountClass = isPaid ? 'text-slate-400' : isIncome ? 'font-semibold text-emerald-700' : 'font-semibold text-slate-900'
 
   return (
     <li className="relative overflow-hidden">
@@ -453,10 +452,10 @@ function EntryRow({
       <div
         {...swipe.handlers}
         style={{ transform: swipe.offset ? `translateX(${swipe.offset}px)` : undefined }}
-        className={`relative flex touch-pan-y items-center gap-3 bg-white pr-3 md:gap-0 md:pr-0 ${swipe.dragging ? '' : 'transition-transform duration-200'} ${columns}`}
+        className={`relative flex touch-pan-y items-center gap-2 bg-white pr-3 transition-colors hover:bg-slate-50/60 md:gap-0 md:pr-0 ${swipe.dragging ? '' : 'transition-transform duration-200'} ${columns}`}
       >
         {/* A linha só mostra os dados; editar e pagar são botões explícitos na coluna de ações. */}
-        <div className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-4 md:col-span-4 md:grid md:min-h-14 md:grid-cols-subgrid md:gap-0 md:py-2">
+        <div className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-4 md:col-span-4 md:pl-5 md:grid md:min-h-14 md:grid-cols-subgrid md:gap-0 md:py-2">
           <span className="min-w-0 flex-1 md:pr-4">
             {/* Celular: o nome quebra linha e as etiquetas seguem o texto. Desktop: uma linha só, com o nome completo no title. */}
             <span
@@ -481,7 +480,12 @@ function EntryRow({
               </span>
               <span className={`shrink-0 rounded-full px-1.5 font-semibold md:hidden ${situationClass[sit.tone]}`}>{sit.label}</span>
               {due && !isPaid && <span className="shrink-0 md:hidden">{due}</span>}
-              {details && <span className="truncate">{details}</span>}
+              {details && (
+                <span className="flex min-w-0 items-center gap-1.5">
+                  {groupDot && <GroupDot groupId={entry.groupId} size="sm" />}
+                  <span className="truncate">{details}</span>
+                </span>
+              )}
             </span>
           </span>
 
@@ -497,7 +501,7 @@ function EntryRow({
 
         <span className="flex shrink-0 items-center justify-end gap-1 md:justify-center">
           {!readOnly && <PayButton entry={entry} busy={busy} onClick={() => onTogglePaid(entry)} />}
-          {menu.length > 0 && <ActionMenu label={`Ações de ${entry.description}`} actions={menu} />}
+          {menu.length > 0 && <ActionMenu label={`Ações de ${entry.description}`} actions={menu} variant="ghost" />}
         </span>
       </div>
     </li>
@@ -600,3 +604,4 @@ function PayButton({ entry, busy, onClick }: { entry: Entry; busy: boolean; onCl
     </button>
   )
 }
+

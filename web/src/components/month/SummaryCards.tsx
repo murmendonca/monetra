@@ -34,7 +34,7 @@ export function SummaryCards({ summary }: { summary: MonthSummary }) {
         <Kpi label="A pagar este mês" value={toPay} highlight valueClass={summary.overdueExpense > 0 ? 'text-red-700' : 'text-slate-900'}>
           <p className={`mt-1.5 text-xs ${summary.overdueExpense > 0 ? 'font-semibold text-red-700' : 'text-slate-500'}`}>
             {summary.overdueExpense > 0
-              ? `${formatCurrency(summary.overdueExpense)} atrasado${summary.overdueCount > 1 ? ` (${summary.overdueCount})` : ''}`
+              ? `${formatCurrency(summary.overdueExpense)} em atraso`
               : toPay === 0 && summary.totalExpense > 0
                 ? 'tudo pago'
                 : 'nada atrasado'}

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { GroupDot } from '@/components/ui/GroupDot'
 import { formatCurrency } from '@/lib/format'
 import type { DashboardTopExpense } from '@/models/dashboard'
 import { Panel } from './Panel'
@@ -6,7 +7,8 @@ import { Panel } from './Panel'
 /** Os gastos que mais pesaram no período, somando a mesma descrição de todos os meses. */
 const VISIBLE_ITEMS = 6
 
-export function TopExpenses({ items }: { items: DashboardTopExpense[] }) {
+/** `groupIds`: nome do grupo → id, para a bolinha ter a mesma cor do grupo no resto do app. */
+export function TopExpenses({ items, groupIds }: { items: DashboardTopExpense[]; groupIds: Map<string, number> }) {
   const [showAll, setShowAll] = useState(false)
   const visible = showAll ? items : items.slice(0, VISIBLE_ITEMS)
 
@@ -21,8 +23,11 @@ export function TopExpenses({ items }: { items: DashboardTopExpense[] }) {
               <span className="w-5 shrink-0 text-right text-sm tabular-nums text-slate-400">{index + 1}</span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium text-slate-900">{item.description}</span>
-                <span className="block truncate text-xs text-slate-500">
-                  {item.groupName} · {item.months === 1 ? '1 mês' : `${item.months} meses`}
+                <span className="flex min-w-0 items-center gap-1.5 text-xs text-slate-500">
+                  {groupIds.has(item.groupName) && <GroupDot groupId={groupIds.get(item.groupName)!} size="sm" />}
+                  <span className="truncate">
+                    {item.groupName} · {item.months === 1 ? '1 mês' : `${item.months} meses`}
+                  </span>
                 </span>
               </span>
               <span className="shrink-0 text-sm font-semibold tabular-nums text-slate-900">{formatCurrency(item.total)}</span>

@@ -38,13 +38,11 @@ export function PeriodSummary({ data, single }: { data: Dashboard; single: boole
   }
   const topGroup = data.groups[0]
   if (topGroup) insights.push({ key: 'group', tone: 'neutral', text: `${topGroup.name} leva ${formatPercent(topGroup.share)} dos gastos.` })
-  const topExpense = data.topExpenses[0]
-  if (topExpense) insights.push({ key: 'top', tone: 'neutral', text: `Maior gasto: ${topExpense.description} (${formatCurrency(topExpense.total)} no período).` })
 
   return (
     <div className={`grid grid-cols-1 gap-4 sm:gap-5 ${single ? '' : 'lg:grid-cols-2'}`}>
       <Panel title="Resumo">
-        <InsightList items={insights} />
+        <InsightList items={insights} columns={single} />
       </Panel>
       {!single && (
         <Panel title="Mês a mês" description="Do mais recente para o mais antigo.">

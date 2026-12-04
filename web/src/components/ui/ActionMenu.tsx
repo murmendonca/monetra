@@ -13,7 +13,8 @@ export interface MenuAction {
  * Botão "⋯" com um menu de ações. O menu vai para o <body> (portal) para não ser cortado por
  * containers com overflow escondido, e fica preso ao botão; fecha com Esc, clique fora, rolagem ou ao escolher.
  */
-export function ActionMenu({ label, actions }: { label: string; actions: MenuAction[] }) {
+/** `ghost`: sem contorno, para linhas de lista onde o "⋯" se repete e não pode pesar mais que o conteúdo. */
+export function ActionMenu({ label, actions, variant = 'outline' }: { label: string; actions: MenuAction[]; variant?: 'outline' | 'ghost' }) {
   const [open, setOpen] = useState(false)
   const [pos, setPos] = useState<{ top: number; right: number; up: boolean } | null>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
@@ -70,9 +71,9 @@ export function ActionMenu({ label, actions }: { label: string; actions: MenuAct
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         onClick={() => setOpen((v) => !v)}
-        className={`flex size-9 shrink-0 items-center justify-center rounded-lg text-slate-500 ring-1 transition-colors hover:bg-slate-100 hover:text-slate-900 ${
-          open ? 'bg-slate-100 text-slate-900 ring-slate-300' : 'ring-slate-200'
-        }`}
+        className={`flex size-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${
+          variant === 'outline' ? `ring-1 ${open ? 'ring-slate-300' : 'ring-slate-200'}` : ''
+        } ${open ? 'bg-slate-100 text-slate-900' : ''}`}
       >
         <DotsIcon className="size-5" />
       </button>
