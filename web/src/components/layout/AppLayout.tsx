@@ -1,12 +1,12 @@
 import type { ComponentType, SVGProps } from 'react'
-import { Logo } from '@/components/ui/Logo'
+import { Logo, LogoMark } from '@/components/ui/Logo'
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { CalendarIcon, HomeIcon, LogoutIcon, SettingsIcon } from '@/components/ui/icons'
 import { useAuth } from '@/hooks/useAuth'
 import { ToastProvider } from '@/contexts/ToastProvider'
 import { WorkspaceProvider } from '@/contexts/WorkspaceProvider'
 import { useWorkspace } from '@/hooks/useWorkspace'
-import { workspaceRoleLabel } from '@/models/workspace'
+import { WorkspaceSwitcher } from './WorkspaceSwitcher'
 
 interface NavItem {
   to: string
@@ -29,46 +29,22 @@ function useIsActive() {
   return (item: NavItem) => (item.exact ? pathname === item.match : pathname.startsWith(item.match))
 }
 
-function WorkspaceSwitcher({ id, className = '' }: { id: string; className?: string }) {
-  const { workspaces, active, setActiveId } = useWorkspace()
-  return (
-    <>
-      <label className="sr-only" htmlFor={id}>
-        Espaço ativo
-      </label>
-      <select
-        id={id}
-        value={active.id}
-        onChange={(e) => setActiveId(Number(e.target.value))}
-        className={`min-h-10 min-w-0 truncate rounded-lg border border-slate-300 bg-white px-2.5 text-sm font-medium text-slate-900 ${className}`}
-      >
-        {workspaces.map((w) => (
-          <option key={w.id} value={w.id}>
-            {w.name}
-          </option>
-        ))}
-      </select>
-    </>
-  )
-}
-
 /** Desktop: menu fixo à esquerda, com o espaço ativo no topo e a conta embaixo. */
 function Sidebar() {
   const { signOut } = useAuth()
-  const { me, active } = useWorkspace()
+  const { me } = useWorkspace()
   const isActive = useIsActive()
   const initial = me.displayName.trim().charAt(0).toUpperCase() || '?'
 
   return (
-    <aside className="fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r border-slate-200 bg-white px-3 py-5 lg:flex">
-      <Logo size="sm" className="px-3" />
+    <aside className="fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r border-slate-200 bg-white px-3 pt-5 pb-3 lg:flex">
+      <Link to="/" aria-label="Monetra, ir para o início" className="self-start rounded-lg px-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">
+        <Logo size="sm" />
+      </Link>
 
-      <div className="mt-5 px-1">
-        <WorkspaceSwitcher id="workspace-switcher-side" className="w-full" />
-        <p className="mt-1 px-1.5 text-xs text-slate-500">Você é {workspaceRoleLabel[active.role].toLowerCase()}</p>
-      </div>
+      <WorkspaceSwitcher className="mt-6" />
 
-      <nav className="mt-5 flex flex-col gap-0.5" aria-label="Principal">
+      <nav className="mt-6 flex flex-col gap-0.5" aria-label="Principal">
         {navItems.map((item) => {
           const on = isActive(item)
           const Icon = item.icon
@@ -77,27 +53,32 @@ function Sidebar() {
               key={item.to}
               to={item.to}
               aria-current={on ? 'page' : undefined}
-              className={`flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors ${
-                on ? 'bg-brand-50 text-brand-800' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              className={`group flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${
+                on ? 'bg-brand-50 font-semibold text-brand-800' : 'font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900'
               }`}
             >
-              <Icon className={`size-[18px] shrink-0 ${on ? 'text-brand-700' : 'text-slate-400'}`} />
+              <Icon className={`size-[18px] shrink-0 ${on ? 'text-brand-700' : 'text-slate-400 group-hover:text-slate-500'}`} />
               {item.label}
             </Link>
           )
         })}
       </nav>
 
-      <div className="mt-auto flex items-center gap-2.5 border-t border-slate-100 px-2 pt-4">
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-100 text-sm font-bold text-brand-800" aria-hidden="true">
+      <div className="mt-auto flex items-center gap-2.5 rounded-xl bg-slate-50 p-2 ring-1 ring-slate-100">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-slate-900 text-sm font-semibold text-white" aria-hidden="true">
           {initial}
         </span>
-        <span className="min-w-0 flex-1 truncate text-sm text-slate-700">{me.displayName}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium text-slate-900">{me.displayName}</span>
+          <span className="block truncate text-xs text-slate-500" title={me.email}>
+            {me.email}
+          </span>
+        </span>
         <button
           onClick={signOut}
           aria-label="Sair"
           title="Sair"
-          className="flex size-9 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+          className="flex size-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-white hover:text-slate-900 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-brand-600"
         >
           <LogoutIcon className="size-[18px]" />
         </button>
@@ -112,10 +93,18 @@ function MobileHeader() {
   return (
     <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/95 backdrop-blur lg:hidden">
       <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2.5">
-        <Logo size="sm" className="shrink-0" />
-        <WorkspaceSwitcher id="workspace-switcher-top" className="flex-1 sm:max-w-56 sm:flex-none" />
-        <button onClick={signOut} className="ml-auto min-h-10 shrink-0 rounded-lg px-3 text-sm text-slate-700 hover:bg-slate-100">
-          Sair
+        <Link to="/" aria-label="Monetra, ir para o início" className="shrink-0 rounded-lg">
+          <LogoMark className="size-8" />
+        </Link>
+        <span className="h-6 w-px shrink-0 bg-slate-200" aria-hidden="true" />
+        <WorkspaceSwitcher compact className="flex-1 sm:max-w-64 sm:flex-none" />
+        <button
+          onClick={signOut}
+          aria-label="Sair"
+          title="Sair"
+          className="ml-auto flex size-10 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+        >
+          <LogoutIcon className="size-5" />
         </button>
       </div>
     </header>
