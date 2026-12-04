@@ -12,9 +12,17 @@ import { SharingCard } from '@/components/workspaces/SharingCard'
 import { CategoriesCard } from '@/components/groups/CategoriesCard'
 import { GroupsCard } from '@/components/groups/GroupsCard'
 import { ImportCard } from '@/components/workspaces/ImportCard'
-import { WorkspaceForm } from '@/components/workspaces/WorkspaceForm'
+import { ActionMenu } from '@/components/ui/ActionMenu'
+import { CalendarIcon, PencilIcon, TrashIcon } from '@/components/ui/icons'
+import { WorkspaceForm, type WorkspaceAction } from '@/components/workspaces/WorkspaceForm'
 import { useCreateWorkspace } from '@/hooks/useWorkspaces'
 import { workspaceRoleLabel, type Workspace } from '@/models/workspace'
+
+const workspaceActionTitle: Record<WorkspaceAction, string> = {
+  rename: 'Renomear espaço',
+  clear: 'Apagar todos os meses',
+  delete: 'Excluir espaço',
+}
 
 function CreateWorkspaceForm() {
   const { setActiveId } = useWorkspace()
@@ -62,7 +70,7 @@ type SectionId = (typeof sections)[number][0]
 
 export function WorkspacesPage() {
   const { workspaces, active, setActiveId } = useWorkspace()
-  const [editing, setEditing] = useState<Workspace | null>(null)
+  const [editing, setEditing] = useState<{ workspace: Workspace; action: WorkspaceAction } | null>(null)
   // O filtro fica na âncora da URL (ex.: /configuracoes#cartoes): dá para voltar, compartilhar e recarregar sem perder.
   const { hash } = useLocation()
   const navigate = useNavigate()
@@ -112,17 +120,22 @@ export function WorkspacesPage() {
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
-                    {w.role === 'Owner' && (
-                      <Button variant="ghost" onClick={() => setEditing(w)} aria-label={`Editar ${w.name}`}>
-                        Editar
-                      </Button>
-                    )}
                     {w.id === active.id ? (
                       <span className="px-2 text-sm font-semibold text-brand-700">Ativo</span>
                     ) : (
                       <Button variant="secondary" onClick={() => setActiveId(w.id)}>
                         Usar
                       </Button>
+                    )}
+                    {w.role === 'Owner' && (
+                      <ActionMenu
+                        label={`Ações de ${w.name}`}
+                        actions={[
+                          { label: 'Renomear', icon: PencilIcon, onSelect: () => setEditing({ workspace: w, action: 'rename' }) },
+                          { label: 'Apagar todos os meses', icon: CalendarIcon, tone: 'danger', onSelect: () => setEditing({ workspace: w, action: 'clear' }) },
+                          { label: 'Excluir espaço', icon: TrashIcon, tone: 'danger', onSelect: () => setEditing({ workspace: w, action: 'delete' }) },
+                        ]}
+                      />
                     )}
                   </div>
                 </li>
@@ -169,8 +182,8 @@ export function WorkspacesPage() {
         </div>
       )}
 
-      <Dialog open={editing !== null} title="Editar espaço" onClose={() => setEditing(null)}>
-        {editing && <WorkspaceForm workspace={editing} onDone={() => setEditing(null)} />}
+      <Dialog open={editing !== null} title={editing ? workspaceActionTitle[editing.action] : ''} onClose={() => setEditing(null)}>
+        {editing && <WorkspaceForm key={`${editing.workspace.id}-${editing.action}`} {...editing} onDone={() => setEditing(null)} />}
       </Dialog>
     </div>
   )
