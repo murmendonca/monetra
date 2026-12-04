@@ -128,6 +128,8 @@ export function ImportCard() {
                     {onlyUntilNow && futureCount > 0 && `, ${futureCount} ${futureCount === 1 ? 'futuro fica' : 'futuros ficam'} de fora`}.
                   </p>
 
+                  {preview.data.inactiveGroups.length > 0 && <InactiveGroupsNotice names={preview.data.inactiveGroups} />}
+
                   <ul className="max-h-96 divide-y divide-slate-100 overflow-y-auto rounded-lg ring-1 ring-slate-200">
                     {months.map((m) => {
                       const diff = expenseDiff(m)
@@ -184,5 +186,18 @@ export function ImportCard() {
         </div>
       )}
     </Card>
+  )
+}
+
+/** Grupos desativados no espaço que recebem lançamentos da planilha. */
+function InactiveGroupsNotice({ names }: { names: string[] }) {
+  const list = names.map((n) => `“${n}”`).join(', ').replace(/, ([^,]*)$/, ' e $1')
+  const one = names.length === 1
+  return (
+    <Alert tone="info">
+      {one ? `O grupo ${list} está desativado` : `Os grupos ${list} estão desativados`}. Os lançamentos da planilha entram mesmo assim e{' '}
+      {one ? 'ele continua desativado' : 'eles continuam desativados'}: {one ? 'aparece' : 'aparecem'} só nos meses que têm lançamentos{' '}
+      {one ? 'dele' : 'deles'}.
+    </Alert>
   )
 }

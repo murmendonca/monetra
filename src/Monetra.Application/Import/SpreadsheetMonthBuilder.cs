@@ -14,7 +14,7 @@ public static class SpreadsheetMonthBuilder
 
         foreach (var item in parsed.Entries)
         {
-            var entry = month.AddEntry(groupFor(item.Group), item.Description, item.Amount, item.DueDay, item.Notes, userId);
+            var entry = month.ImportEntry(groupFor(item.Group), item.Description, item.Amount, item.DueDay, item.Notes, userId);
             if (item.Paid)
                 entry.MarkPaid(item.DueDay is int day ? month.DueDateFor(day) : month.Reference, userId);
         }

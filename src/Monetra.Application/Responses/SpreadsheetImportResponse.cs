@@ -20,7 +20,11 @@ public record SpreadsheetMonthPreview(
 
 public record SpreadsheetSkippedSheet(string SheetName, string Reason);
 
-public record SpreadsheetImportPreviewResponse(IReadOnlyList<SpreadsheetMonthPreview> Months, IReadOnlyList<SpreadsheetSkippedSheet> SkippedSheets);
+/// <param name="InactiveGroups">Grupos desativados no espaço que recebem lançamentos da planilha (entram mesmo assim; o grupo continua desativado).</param>
+public record SpreadsheetImportPreviewResponse(
+    IReadOnlyList<SpreadsheetMonthPreview> Months,
+    IReadOnlyList<SpreadsheetSkippedSheet> SkippedSheets,
+    IReadOnlyList<string> InactiveGroups);
 
 /// <summary>Resultado por mês: "imported", "replaced" ou "skipped" (com o motivo).</summary>
 public record SpreadsheetMonthResult(int Year, int Month, string Status, string? Reason, int Entries);

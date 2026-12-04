@@ -93,7 +93,8 @@ public class ImportSpreadsheetCommandHandler(
         foreach (var target in targets.Distinct())
         {
             var name = TargetGroupNames.For(target);
-            var group = groups.FirstOrDefault(g => string.Equals(g.Name, name, StringComparison.OrdinalIgnoreCase));
+            // Com dois grupos de mesmo nome, prefere o ativo; um desativado recebe o histórico e continua desativado.
+            var group = groups.Where(g => string.Equals(g.Name, name, StringComparison.OrdinalIgnoreCase)).OrderByDescending(g => g.Active).FirstOrDefault();
             if (group is null)
             {
                 var kind = target == TargetGroup.Income ? EntryKind.Income : EntryKind.Expense;

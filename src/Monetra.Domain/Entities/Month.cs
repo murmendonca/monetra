@@ -66,14 +66,24 @@ public class Month : Entity<int>
 
     public void Reopen() => ClosedAt = null;
 
-    public Entry AddEntry(Group group, string description, decimal amount, int? dueDay, string? notes, Guid userId)
+    public Entry AddEntry(Group group, string description, decimal amount, int? dueDay, string? notes, Guid userId) =>
+        AddEntry(group, description, amount, dueDay, notes, userId, allowInactiveGroup: false);
+
+    /// <summary>
+    /// Lançamento que veio da planilha (histórico): entra mesmo num grupo desativado, que continua desativado
+    /// e aparece nos meses que têm lançamentos dele.
+    /// </summary>
+    public Entry ImportEntry(Group group, string description, decimal amount, int? dueDay, string? notes, Guid userId) =>
+        AddEntry(group, description, amount, dueDay, notes, userId, allowInactiveGroup: true);
+
+    private Entry AddEntry(Group group, string description, decimal amount, int? dueDay, string? notes, Guid userId, bool allowInactiveGroup)
     {
         EnsureOpen();
 
         if (group.WorkspaceId != WorkspaceId)
             throw new DomainException("Grupo inválido para este espaço.");
 
-        var entry = new Entry(this, group, description, amount, dueDay, notes, userId);
+        var entry = new Entry(this, group, description, amount, dueDay, notes, userId, allowInactiveGroup);
         _entries.Add(entry);
         return entry;
     }

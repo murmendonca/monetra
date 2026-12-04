@@ -19,6 +19,8 @@ export interface SpreadsheetMonthPreview {
 export interface SpreadsheetImportPreview {
   months: SpreadsheetMonthPreview[]
   skippedSheets: { sheetName: string; reason: string }[]
+  /** Grupos desativados que recebem lançamentos da planilha: entram mesmo assim, e o grupo continua desativado. */
+  inactiveGroups: string[]
 }
 
 export interface SpreadsheetImportResult {

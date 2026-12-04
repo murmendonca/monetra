@@ -12,6 +12,7 @@ namespace Monetra.Application.Commands.Import;
 public class PreviewSpreadsheetImportCommandHandler(
     IWorkspaceAccessService accessService,
     IMonthRepository monthRepository,
+    IGroupRepository groupRepository,
     TimeProvider timeProvider)
     : IRequestHandler<PreviewSpreadsheetImportCommand, Result<SpreadsheetImportPreviewResponse>>
 {
@@ -37,8 +38,18 @@ public class PreviewSpreadsheetImportCommandHandler(
                 m.Warnings))
             .ToList();
 
+        var targetNames = parsed.Months.SelectMany(m => m.Entries).Select(e => TargetGroupNames.For(e.Group)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var groups = await groupRepository.ListByWorkspaceAsync(command.WorkspaceId, ct);
+        var activeNames = groups.Where(g => g.Active).Select(g => g.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var inactiveGroups = groups
+            .Where(g => !g.Active && targetNames.Contains(g.Name) && !activeNames.Contains(g.Name))
+            .Select(g => g.Name)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
         return Result.Success(new SpreadsheetImportPreviewResponse(
             months,
-            parsed.Skipped.Select(s => new SpreadsheetSkippedSheet(s.SheetName, s.Reason)).ToList()));
+            parsed.Skipped.Select(s => new SpreadsheetSkippedSheet(s.SheetName, s.Reason)).ToList(),
+            inactiveGroups));
     }
 }

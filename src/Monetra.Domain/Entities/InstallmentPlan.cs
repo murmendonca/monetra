@@ -119,7 +119,7 @@ public class InstallmentPlan : Entity<int>, IUserAudited
             throw new DomainException("Grupo inválido para este espaço.");
 
         if (!group.Active && group.Id != GroupId)
-            throw new DomainException("Este grupo está inativo.");
+            throw new DomainException($"O grupo “{group.Name}” está desativado. Ative-o em Configurações › Grupos para usá-lo.");
 
         Group = group;
         GroupId = group.Id;

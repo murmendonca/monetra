@@ -68,7 +68,7 @@ public class SpreadsheetImportTests
     }
 
     private static PreviewSpreadsheetImportCommandHandler PreviewHandler(AppDbContext db, Guid userId, TimeProvider? clock = null) =>
-        new(new WorkspaceAccessService(new WorkspaceMemberRepository(db), UserMock(userId).Object), new MonthRepository(db), clock ?? December);
+        new(new WorkspaceAccessService(new WorkspaceMemberRepository(db), UserMock(userId).Object), new MonthRepository(db), new GroupRepository(db), clock ?? December);
 
     private static async Task<Month> AddMonthAsync(AppDbContext db, int workspaceId, bool closed = false)
     {
@@ -101,6 +101,52 @@ public class SpreadsheetImportTests
         Assert.Equal("empty", result.Value.Months.Single(m => m is { Year: 2023, Month: 4 }).Status);
         Assert.Contains(result.Value.SkippedSheets, s => s.SheetName == "Planilha1");
         Assert.False(await db.Months.AnyAsync());
+    }
+
+    private static async Task<Group> DeactivateAsync(AppDbContext db, int workspaceId, string name)
+    {
+        var group = await db.Groups.FirstAsync(g => g.WorkspaceId == workspaceId && g.Name == name);
+        group.Update(group.Name, group.SortOrder, active: false);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        return group;
+    }
+
+    [Fact(DisplayName = "Prévia avisa, pelo nome, o grupo desativado que recebe lançamentos")]
+    public async Task Preview_ListsInactiveGroups()
+    {
+        var (db, workspaceId) = await SeedAsync();
+        await DeactivateAsync(db, workspaceId, "Fixos Família");
+
+        var result = await PreviewHandler(db, Owner).Handle(new PreviewSpreadsheetImportCommand { WorkspaceId = workspaceId, File = Spreadsheet() }, CancellationToken.None);
+
+        Assert.Equal(["Fixos Família"], result.Value!.InactiveGroups);
+    }
+
+    [Fact(DisplayName = "Importa no grupo desativado, que continua desativado")]
+    public async Task Import_IntoInactiveGroup_KeepsItInactive()
+    {
+        var (db, workspaceId) = await SeedAsync();
+        var family = await DeactivateAsync(db, workspaceId, "Fixos Família");
+
+        var result = await ImportHandler(db, Owner).Handle(new ImportSpreadsheetCommand { WorkspaceId = workspaceId, File = Spreadsheet() }, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.True(await db.Entries.AnyAsync(e => e.WorkspaceId == workspaceId && e.GroupId == family.Id));
+        Assert.False((await db.Groups.SingleAsync(g => g.Id == family.Id)).Active);
+        Assert.Equal(1, await db.Groups.CountAsync(g => g.WorkspaceId == workspaceId && g.Name == "Fixos Família"));
+    }
+
+    [Fact(DisplayName = "Lançar à mão em grupo desativado diz qual é o grupo")]
+    public async Task AddEntry_InactiveGroup_NamesTheGroup()
+    {
+        var (db, workspaceId) = await SeedAsync();
+        var family = await DeactivateAsync(db, workspaceId, "Fixos Família");
+        var month = new Month(workspaceId, November.Year, November.Month);
+
+        var error = Assert.Throws<Monetra.Domain.Exceptions.DomainException>(() => month.AddEntry(family, "Luz", 10m, null, null, Owner));
+
+        Assert.Contains("“Fixos Família” está desativado", error.Message);
     }
 
     [Fact(DisplayName = "Prévia marca mês existente e mês fechado")]

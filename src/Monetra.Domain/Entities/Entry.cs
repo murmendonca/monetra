@@ -52,12 +52,13 @@ public class Entry : Entity<int>, IUserAudited
     private Entry()
     { }
 
-    internal Entry(Month month, Group group, string description, decimal amount, int? dueDay, string? notes, Guid userId)
+    internal Entry(Month month, Group group, string description, decimal amount, int? dueDay, string? notes, Guid userId,
+        bool allowInactiveGroup = false)
     {
         Month = month;
         WorkspaceId = month.WorkspaceId;
         MonthId = month.Id;
-        SetGroup(group);
+        SetGroup(group, allowInactiveGroup);
         SetData(description, amount, dueDay, notes);
         CreatedBy = UpdatedBy = userId;
     }
@@ -303,14 +304,14 @@ public class Entry : Entity<int>, IUserAudited
         Month.EnsureOpen();
     }
 
-    private void SetGroup(Group group)
+    private void SetGroup(Group group, bool allowInactive = false)
     {
         if (group.WorkspaceId != WorkspaceId)
             throw new DomainException("Grupo inválido para este espaço.");
 
         // Grupo desativado continua valendo para o que já está nele (editar sem trocar de grupo não pode falhar).
-        if (!group.Active && group.Id != GroupId)
-            throw new DomainException("Este grupo está inativo.");
+        if (!group.Active && !allowInactive && group.Id != GroupId)
+            throw new DomainException($"O grupo “{group.Name}” está desativado. Ative-o em Configurações › Grupos para usá-lo.");
 
         Group = group;
         GroupId = group.Id;
