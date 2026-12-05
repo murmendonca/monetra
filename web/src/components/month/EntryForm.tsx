@@ -100,15 +100,31 @@ function ScopeQuestion({
   return (
     <div className={`space-y-2 rounded-xl bg-sky-50 p-3 ${missing ? 'ring-2 ring-red-300' : ''}`}>
       <p className="text-sm font-medium text-sky-950">{title}</p>
-      <Segmented
-        label="Aplicar a mudança em"
-        value={value}
-        onChange={onChange}
-        options={[
-          ['this', 'Só este mês'],
-          ['following', 'Este e os próximos'],
-        ]}
-      />
+      {/* Botões com contorno (e não o segmentado cinza): sem nada escolhido ainda, precisam parecer clicáveis. */}
+      <div role="radiogroup" aria-label="Aplicar a mudança em" className="grid grid-cols-2 gap-2">
+        {(
+          [
+            ['this', 'Só este mês'],
+            ['following', 'Este e os próximos'],
+          ] as const
+        ).map(([key, text]) => {
+          const selected = value === key
+          return (
+            <button
+              key={key}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              onClick={() => onChange(key)}
+              className={`flex min-h-11 items-center justify-center rounded-lg px-2 text-sm leading-tight font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${
+                selected ? 'bg-brand-50 text-brand-800 ring-2 ring-brand-600' : 'bg-white text-slate-800 shadow-sm ring-1 ring-slate-300 hover:bg-slate-50 hover:ring-slate-400'
+              }`}
+            >
+              {text}
+            </button>
+          )
+        })}
+      </div>
       {hint && <p className="text-xs text-sky-900">{hint}</p>}
       {missing && <p className="text-xs font-medium text-red-700">Escolha uma das opções para salvar.</p>}
     </div>
