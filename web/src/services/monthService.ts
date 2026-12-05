@@ -1,4 +1,4 @@
-import type { Entry, EntryInput, EntryKind, Group, MonthDetail, MonthNote, MonthNoteInput, MonthView, PurchaseInput } from '@/models/month'
+import type { Entry, EntryInput, EntryKind, FollowingCopy, Group, MonthDetail, MonthNote, MonthNoteInput, MonthView, PurchaseInput } from '@/models/month'
 import { api } from './api'
 
 export const monthService = {
@@ -36,6 +36,9 @@ export const monthService = {
 
   updateEntry: (workspaceId: number, entryId: number, input: EntryInput) =>
     api.put<Entry>(`/workspaces/${workspaceId}/entries/${entryId}`, input),
+
+  listFollowingCopies: (workspaceId: number, entryId: number) =>
+    api.get<FollowingCopy[]>(`/workspaces/${workspaceId}/entries/${entryId}/following-copies`),
 
   setPaid: (workspaceId: number, entryId: number, paid: boolean) =>
     api.put<Entry>(`/workspaces/${workspaceId}/entries/${entryId}/paid`, { paid }),

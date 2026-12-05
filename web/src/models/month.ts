@@ -127,4 +127,14 @@ export interface EntryInput {
   /** Só ao editar um lançamento avulso: vira a parcela atual de um parcelamento novo. */
   currentInstallment?: number | null
   totalInstallments?: number | null
+  /** Só ao editar um lançamento avulso: o novo valor vale também para as cópias dos meses seguintes. */
+  applyAmountToFollowing?: boolean
+}
+
+/** Cópia avulsa de um lançamento num mês aberto seguinte (mesmo grupo e descrição, ainda não paga). */
+export interface FollowingCopy {
+  entryId: number
+  year: number
+  month: number
+  amount: number
 }

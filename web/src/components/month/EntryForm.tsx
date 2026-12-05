@@ -1,7 +1,7 @@
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { Alert } from '@/components/ui/Alert'
 import { formatAmountInput, formatCurrency, monthLabel, onlyAmount, onlyDigits, parseCurrency, shiftMonth } from '@/lib/format'
-import type { Category, Entry, EntryInput, EntryKind, Group, PurchaseInput } from '@/models/month'
+import type { Category, Entry, EntryInput, EntryKind, FollowingCopy, Group, PurchaseInput } from '@/models/month'
 import type { TemplateData } from '@/models/templates'
 
 type Kind = 'expense' | 'income' | 'card'
@@ -34,6 +34,8 @@ interface EntryFormProps {
   onSubmit: (submission: EntrySubmission, keepOpen: boolean) => void
   /** Resumo da série (fixo/parcelamento) mostrado no topo da edição. */
   series?: ReactNode
+  /** Lançamento avulso em edição: as cópias dele nos meses seguintes (para perguntar se o novo valor vale para elas). */
+  followingCopies?: FollowingCopy[]
   /** Cria um grupo sem sair do formulário; sem isso, a opção "+ Novo grupo" não aparece. */
   onCreateGroup?: (name: string, kind: EntryKind) => Promise<Group>
   categories: Category[]
@@ -53,7 +55,7 @@ function withoutNotedInstallment(notes: string) {
     .replace(/\s*[;,]\s*[;,]\s*/g, '; ')
 }
 
-function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
+function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T | null; options: [T, string][]; onChange: (v: T) => void }) {
   return (
     <div role="radiogroup" aria-label={label} className="flex rounded-lg bg-slate-100 p-0.5 text-sm">
       {options.map(([key, text]) => (
@@ -70,6 +72,45 @@ function Segmented<T extends string>({ label, value, options, onChange }: { labe
           {text}
         </button>
       ))}
+    </div>
+  )
+}
+
+/** "dez/26 e jan/27"; com muitos meses, "dez/26 a mai/27". */
+function monthList(copies: FollowingCopy[]) {
+  const label = (c: FollowingCopy) => `${shortMonths[c.month - 1]}/${String(c.year).slice(2)}`
+  if (copies.length <= 3) return copies.map(label).join(', ').replace(/, ([^,]*)$/, ' e $1')
+  return `${label(copies[0])} a ${label(copies[copies.length - 1])}`
+}
+
+/** Pergunta "só este mês ou este e os próximos" ao editar algo que se repete nos meses seguintes. */
+function ScopeQuestion({
+  title,
+  value,
+  missing,
+  hint,
+  onChange,
+}: {
+  title: string
+  value: 'this' | 'following' | null
+  missing: boolean
+  hint: string | null
+  onChange: (v: 'this' | 'following') => void
+}) {
+  return (
+    <div className={`space-y-2 rounded-xl bg-sky-50 p-3 ${missing ? 'ring-2 ring-red-300' : ''}`}>
+      <p className="text-sm font-medium text-sky-950">{title}</p>
+      <Segmented
+        label="Aplicar a mudança em"
+        value={value}
+        onChange={onChange}
+        options={[
+          ['this', 'Só este mês'],
+          ['following', 'Este e os próximos'],
+        ]}
+      />
+      {hint && <p className="text-xs text-sky-900">{hint}</p>}
+      {missing && <p className="text-xs font-medium text-red-700">Escolha uma das opções para salvar.</p>}
     </div>
   )
 }
@@ -101,7 +142,7 @@ function Chip({ selected, onClick, children }: { selected: boolean; onClick: () 
 const inputClass =
   'block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-900 placeholder:text-slate-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/30'
 
-export function EntryForm({ formId, year, month, groups: baseGroups, bills, closingDays, suggestions, entry, defaultGroupId, error, onSubmit, onCreateGroup, categories: baseCategories, onCreateCategory, series }: EntryFormProps) {
+export function EntryForm({ formId, year, month, groups: baseGroups, bills, closingDays, suggestions, entry, defaultGroupId, error, onSubmit, onCreateGroup, categories: baseCategories, onCreateCategory, series, followingCopies }: EntryFormProps) {
   // Grupos criados aqui aparecem na hora, antes de a lista do servidor recarregar.
   const [createdGroups, setCreatedGroups] = useState<Group[]>([])
   const groups = [...baseGroups, ...createdGroups.filter((c) => !baseGroups.some((g) => g.id === c.id))]
@@ -125,7 +166,9 @@ export function EntryForm({ formId, year, month, groups: baseGroups, bills, clos
   const [limited, setLimited] = useState(false)
   const [monthsText, setMonthsText] = useState('3')
   const [paid, setPaid] = useState(false)
-  const [scope, setScope] = useState<'this' | 'following'>('this')
+  // Nulo = ainda não respondeu. Quando o valor muda, a pessoa precisa escolher antes de salvar.
+  const [scope, setScope] = useState<'this' | 'following' | null>(null)
+  const [scopeMissing, setScopeMissing] = useState(false)
   const [categoryId, setCategoryId] = useState<number | null>(entry?.categoryId ?? null)
   const [createdCategories, setCreatedCategories] = useState<Category[]>([])
   const categories = [...baseCategories, ...createdCategories.filter((c) => !baseCategories.some((b) => b.id === c.id))].filter(
@@ -135,6 +178,12 @@ export function EntryForm({ formId, year, month, groups: baseGroups, bills, clos
   /** Lançamento avulso sendo editado: pode virar parcelamento. */
   const convertible = editing && !linked && entry.cardId === null
   const converting = convertible && repeat === 'installments'
+  const amountChanged = editing && parseCurrency(amount) !== null && parseCurrency(amount) !== entry.amount
+  const copies = convertible && !converting ? (followingCopies ?? []) : []
+  const asksCopies = amountChanged && copies.length > 0
+  /** Mudou o valor de um fixo/parcelamento ou de um avulso que se repete: precisa dizer até onde vale. */
+  const needsScope = (linked !== null && amountChanged) || asksCopies
+  const shownScope = scope ?? (needsScope ? null : 'this')
   const [localError, setLocalError] = useState<string | null>(null)
 
   // Ao trocar de tipo, o grupo escolhido pode não valer mais: cai no primeiro do tipo.
@@ -185,6 +234,10 @@ export function EntryForm({ formId, year, month, groups: baseGroups, bills, clos
     const keepOpen = (e.nativeEvent as SubmitEvent).submitter?.dataset.keep === 'true'
     if (parsedAmount === null || parsedAmount <= 0) return setLocalError('Informe um valor válido, por exemplo 1.234,56.')
     if (!description.trim()) return setLocalError('Informe uma descrição.')
+    if (needsScope && scope === null) {
+      setScopeMissing(true)
+      return setLocalError('Escolha se o novo valor vale só para este mês ou também para os próximos.')
+    }
     setLocalError(null)
 
     const base = { description: description.trim(), notes: notes.trim() || null, categoryId }
@@ -216,7 +269,15 @@ export function EntryForm({ formId, year, month, groups: baseGroups, bills, clos
         keepOpen,
       )
     }
-    onSubmit({ type: 'entry', input: { ...common, amount: parsedAmount }, paid, scope: linked ? scope : 'this' }, keepOpen)
+    onSubmit(
+      {
+        type: 'entry',
+        input: { ...common, amount: parsedAmount, applyAmountToFollowing: asksCopies && scope === 'following' },
+        paid,
+        scope: linked ? (scope ?? 'this') : 'this',
+      },
+      keepOpen,
+    )
   }
 
   const text = preview()
@@ -485,23 +546,41 @@ export function EntryForm({ formId, year, month, groups: baseGroups, bills, clos
       {text && <p className="rounded-lg bg-slate-50 px-3 py-2.5 text-sm text-slate-600">{text}</p>}
 
       {linked && (
-        <div className="space-y-2 rounded-xl bg-sky-50 p-3">
-          <p className="text-sm font-medium text-sky-950">Este lançamento é um {linked}. Aplicar a mudança em:</p>
-          <Segmented
-            label="Aplicar a mudança em"
-            value={scope}
-            onChange={setScope}
-            options={[
-              ['this', 'Só este mês'],
-              ['following', 'Este e os próximos'],
-            ]}
-          />
-          <p className="text-xs text-sky-900">
-            {scope === 'this'
+        <ScopeQuestion
+          title={amountChanged ? `O valor mudou e este lançamento é um ${linked}. Aplicar a mudança em:` : `Este lançamento é um ${linked}. Aplicar a mudança em:`}
+          value={shownScope}
+          missing={scopeMissing && scope === null}
+          onChange={(v) => {
+            setScope(v)
+            setScopeMissing(false)
+          }}
+          hint={
+            shownScope === 'this'
               ? `Muda só ${monthLabel(year, month).toLowerCase()}. Os outros meses continuam como estão.`
-              : `Muda ${monthLabel(year, month).toLowerCase()} e o ${linked} daqui em diante. Meses anteriores e o que já foi pago não mudam.`}
-          </p>
-        </div>
+              : shownScope === 'following'
+                ? `Muda ${monthLabel(year, month).toLowerCase()} e o ${linked} daqui em diante. Meses anteriores e o que já foi pago não mudam.`
+                : null
+          }
+        />
+      )}
+
+      {asksCopies && parsedAmount !== null && (
+        <ScopeQuestion
+          title={`“${entry.description}” também está em ${copies.length === 1 ? 'mais 1 mês' : `mais ${copies.length} meses`} em aberto (${monthList(copies)}). Usar o novo valor em:`}
+          value={scope}
+          missing={scopeMissing && scope === null}
+          onChange={(v) => {
+            setScope(v)
+            setScopeMissing(false)
+          }}
+          hint={
+            scope === 'this'
+              ? `Muda só ${monthLabel(year, month).toLowerCase()}. Os outros meses continuam como estão.`
+              : scope === 'following'
+                ? `${copies.every((c) => c.amount === copies[0].amount) ? `Os próximos passam de ${formatCurrency(copies[0].amount)} para ${formatCurrency(parsedAmount)}` : `Os próximos passam para ${formatCurrency(parsedAmount)}`}. Só o valor muda; o que já foi pago e os meses fechados ficam como estão.`
+                : null
+          }
+        />
       )}
 
       {!isCard && (

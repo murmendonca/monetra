@@ -17,7 +17,7 @@ import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
 import { PlusIcon, TrashIcon } from '@/components/ui/icons'
-import { useGroupActions, useGroups, useMonth, useMonthActions } from '@/hooks/useMonth'
+import { useFollowingCopies, useGroupActions, useGroups, useMonth, useMonthActions } from '@/hooks/useMonth'
 import { useInstallmentPlans, useRecurrences, useTemplateActions } from '@/hooks/useTemplates'
 import { SeriesInfo } from '@/components/month/SeriesInfo'
 import { EndForm } from '@/components/templates/EndForm'
@@ -141,6 +141,10 @@ function OpenedMonth({ detail, groups, canEdit, actions }: { detail: MonthDetail
   const [ending, setEnding] = useState<{ kind: 'recurrence'; item: Recurrence } | { kind: 'plan'; item: InstallmentPlan } | null>(null)
   const recurrences = useRecurrences(active.id)
   const plans = useInstallmentPlans(active.id)
+  // Avulso aberto para edição: as cópias dele nos meses seguintes, para perguntar se o novo valor vale para elas.
+  const editingStandalone =
+    canEdit && detail.closedAt === null && editor?.mode === 'edit' && !editor.entry.recurrenceId && !editor.entry.installmentPlanId && editor.entry.cardId === null ? editor.entry.id : null
+  const followingCopies = useFollowingCopies(active.id, editingStandalone)
   const endMutation = ending?.kind === 'plan' ? templates.endPlan : templates.endRecurrence
   // Muda a cada "Salvar e adicionar outro" para o formulário voltar limpo.
   const [formKey, setFormKey] = useState(0)
@@ -364,6 +368,7 @@ function OpenedMonth({ detail, groups, canEdit, actions }: { detail: MonthDetail
           onCreateGroup={(name, kind) => groupActions.create.mutateAsync({ name, kind })}
           categories={categories}
           onCreateCategory={(name) => categoryActions.create.mutateAsync(name)}
+          followingCopies={followingCopies.data}
           series={
             editor?.mode === 'edit' && (editor.entry.recurrenceId || editor.entry.installmentPlanId) ? (
               <SeriesInfo

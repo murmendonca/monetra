@@ -71,7 +71,7 @@ export function useMonthActions(workspaceId: number, year: number, month: number
         monthService.updateEntry(workspaceId, entryId, input),
       // Virar parcelamento também lança parcelas nos meses seguintes e cria o parcelamento: recarrega tudo do espaço.
       onSuccess: (_, { input }) =>
-        input.totalInstallments ? queryClient.invalidateQueries({ queryKey: ['workspaces', workspaceId] }) : refresh(),
+        input.totalInstallments || input.applyAmountToFollowing ? queryClient.invalidateQueries({ queryKey: ['workspaces', workspaceId] }) : refresh(),
     }),
     setPaid: useMutation({
       mutationFn: ({ entryId, paid }: { entryId: number; paid: boolean }) => monthService.setPaid(workspaceId, entryId, paid),
@@ -96,3 +96,12 @@ export function useMonthActions(workspaceId: number, year: number, month: number
 }
 
 export type MonthActions = ReturnType<typeof useMonthActions>
+
+/** Cópias avulsas do lançamento nos meses seguintes: para perguntar se o novo valor vale para elas também. */
+export function useFollowingCopies(workspaceId: number, entryId: number | null) {
+  return useQuery({
+    queryKey: ['workspaces', workspaceId, 'entries', entryId, 'following-copies'],
+    queryFn: () => monthService.listFollowingCopies(workspaceId, entryId!),
+    enabled: entryId !== null,
+  })
+}

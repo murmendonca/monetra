@@ -45,8 +45,14 @@ public partial class UpdateEntryCommandHandler(
         if (command is { CurrentInstallment: not null, TotalInstallments: not null } && entry.IsGenerated)
             return Result.Failure<EntryResponse>("Só lançamentos avulsos podem virar parcelamento.");
 
+        // As cópias são achadas pelo nome e grupo de antes da edição (a edição pode renomear o lançamento).
+        var (previousGroupId, previousDescription) = (entry.GroupId, entry.Description);
+
         entry.Update(group, command.Description, command.Amount, command.DueDay, command.Notes, currentUser.UserId);
         entry.SetCategory(category, currentUser.UserId);
+
+        if (command.ApplyAmountToFollowing && !entry.IsGenerated && command.TotalInstallments is null)
+            await ApplyAmountToFollowingAsync(entry, previousGroupId, previousDescription, command.Amount, ct);
 
         if (command is { CurrentInstallment: int current, TotalInstallments: int total })
             await ConvertToInstallmentsAsync(entry, current, total, category, ct);
@@ -54,6 +60,15 @@ public partial class UpdateEntryCommandHandler(
         await unitOfWork.CommitAsync(ct);
 
         return Result.Success(EntryResponse.From(entry, BusinessCalendar.Today(timeProvider)));
+    }
+
+    /// <summary>Muda só o valor das cópias avulsas nos meses abertos seguintes; o resto de cada uma fica como está.</summary>
+    private async Task ApplyAmountToFollowingAsync(Entry entry, int groupId, string description, decimal amount, CancellationToken ct)
+    {
+        var reference = entry.Month!.Reference;
+        var months = await monthRepository.ListOpenFromAsync(entry.WorkspaceId, reference.AddMonths(1), ct);
+        foreach (var copy in FollowingCopies.Find(months, reference, groupId, description, entry.Id).ToList())
+            copy.Update(copy.Group!, copy.Description, amount, copy.DueDay, copy.Notes, currentUser.UserId);
     }
 
     /// <summary>

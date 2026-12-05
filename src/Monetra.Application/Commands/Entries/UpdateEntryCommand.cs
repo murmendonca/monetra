@@ -28,4 +28,10 @@ public class UpdateEntryCommand : BaseCommand<EntryResponse>
     public int? CurrentInstallment { get; set; }
 
     public int? TotalInstallments { get; set; }
+
+    /// <summary>
+    /// Só para lançamento avulso: leva o novo valor também às cópias avulsas dos meses abertos seguintes
+    /// (mesmo grupo e descrição de antes da edição, ainda não pagas).
+    /// </summary>
+    public bool ApplyAmountToFollowing { get; set; }
 }

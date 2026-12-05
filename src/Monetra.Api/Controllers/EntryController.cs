@@ -2,6 +2,7 @@ using MediatR;
 using Microsoft.AspNetCore.Mvc;
 using Monetra.Application.Commands.Entries;
 using Monetra.Application.Commands.Purchases;
+using Monetra.Application.Queries.Entries;
 
 namespace Monetra.Api.Controllers;
 
@@ -16,6 +17,11 @@ public class EntryController(IMediator mediator) : BaseController
         command.EntryId = entryId;
         return HandleResult(await mediator.Send(command, ct));
     }
+
+    /// <summary>Cópias avulsas do lançamento nos meses abertos seguintes (para perguntar se o novo valor vale para elas).</summary>
+    [HttpGet("{entryId:int}/following-copies")]
+    public async Task<IActionResult> ListFollowingCopiesAsync([FromRoute] int workspaceId, [FromRoute] int entryId, CancellationToken ct)
+        => HandleResult(await mediator.Send(new ListFollowingCopiesQuery { WorkspaceId = workspaceId, EntryId = entryId }, ct));
 
     /// <summary>Marca como pago ou volta para pendente.</summary>
     [HttpPut("{entryId:int}/paid")]
