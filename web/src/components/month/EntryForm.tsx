@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { Alert } from '@/components/ui/Alert'
-import { formatAmountInput, formatCurrency, monthLabel, onlyAmount, onlyDigits, parseCurrency, shiftMonth } from '@/lib/format'
+import { formatAmountInput, formatCurrency, monthLabel, maskAmount, onlyDigits, parseCurrency, shiftMonth } from '@/lib/format'
 import type { Category, Entry, EntryInput, EntryKind, FollowingCopy, Group, PurchaseInput } from '@/models/month'
 import type { TemplateData } from '@/models/templates'
 
@@ -312,11 +312,11 @@ export function EntryForm({ formId, year, month, groups: baseGroups, bills, clos
           <span className="text-lg font-semibold text-slate-400">R$</span>
           <input
             id={`${formId}-amount`}
-            inputMode="decimal"
+            inputMode="numeric"
             autoComplete="off"
             autoFocus={!editing}
             value={amount}
-            onChange={(e) => setAmount(onlyAmount(e.target.value))}
+            onChange={(e) => setAmount(maskAmount(e.target.value))}
             placeholder="0,00"
             className="w-full min-w-0 bg-transparent text-3xl font-bold tracking-tight text-slate-900 tabular-nums outline-none placeholder:text-slate-300"
           />

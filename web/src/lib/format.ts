@@ -13,8 +13,9 @@ export function parseCurrency(input: string): number | null {
   return Number(normalized)
 }
 
+/** Valor salvo no formato do campo mascarado (ex.: 1234.5 → "1.234,50"). */
 export function formatAmountInput(value: number) {
-  return value.toFixed(2).replace('.', ',')
+  return amountFormat.format(value)
 }
 
 const monthNames = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
@@ -70,8 +71,16 @@ export function daysBetween(from: string, to: string) {
   return Math.round((utc(to) - utc(from)) / 86_400_000)
 }
 
-/** Campo de valor: só dígitos, vírgula e ponto (ex.: "1.234,56"). Letras e outros símbolos são descartados ao digitar. */
-export const onlyAmount = (value: string) => value.replace(/[^\d.,]/g, '')
+const amountFormat = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+/**
+ * Máscara de dinheiro "de caixa registradora": só os dígitos contam e entram pela direita, sempre com
+ * centavos e ponto de milhar (1 → 0,01; 1234 → 12,34; 123456 → 1.234,56). Zerado volta a ficar vazio.
+ */
+export function maskAmount(value: string) {
+  const digits = value.replace(/\D/g, '').replace(/^0+/, '').slice(0, 11)
+  return digits ? amountFormat.format(Number(digits) / 100) : ''
+}
 
 /** Campo de número inteiro (dia, parcelas, meses): só dígitos. */
 export const onlyDigits = (value: string) => value.replace(/\D/g, '')

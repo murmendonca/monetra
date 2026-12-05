@@ -3,7 +3,7 @@ import { Alert } from '@/components/ui/Alert'
 import { CategorySelect } from '@/components/ui/CategorySelect'
 import { SelectField } from '@/components/ui/SelectField'
 import { TextField } from '@/components/ui/TextField'
-import { currentMonth, formatAmountInput, formatCurrency, onlyAmount, onlyDigits, parseCurrency } from '@/lib/format'
+import { currentMonth, formatAmountInput, formatCurrency, maskAmount, onlyDigits, parseCurrency } from '@/lib/format'
 import { fromMonthInput, toMonthInput } from '@/lib/monthInput'
 import type { Category, Group } from '@/models/month'
 import type { InstallmentPlan } from '@/models/templates'
@@ -86,7 +86,7 @@ export function InstallmentForm({ groups, categories, plan, formId, error, onSub
       <CategorySelect categories={categories} value={categoryId} onChange={setCategoryId} />
       <TextField label="Descrição" required maxLength={120} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Ex.: Geladeira" />
       <div className="grid grid-cols-2 gap-3">
-        <TextField label="Valor da parcela (R$)" required inputMode="decimal" value={amount} onChange={(e) => setAmount(onlyAmount(e.target.value))} placeholder="0,00" />
+        <TextField label="Valor da parcela (R$)" required inputMode="numeric" value={amount} onChange={(e) => setAmount(maskAmount(e.target.value))} placeholder="0,00" />
         <TextField
           label="Vence dia"
           type="text"

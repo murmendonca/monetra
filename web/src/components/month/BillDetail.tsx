@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/Button'
 import { TextField } from '@/components/ui/TextField'
 import { CloseIcon } from '@/components/ui/icons'
 import type { MonthActions } from '@/hooks/useMonth'
-import { formatAmountInput, formatCurrency, formatDate, onlyAmount, onlyDigits, parseCurrency } from '@/lib/format'
+import { formatAmountInput, formatCurrency, formatDate, maskAmount, onlyDigits, parseCurrency } from '@/lib/format'
 import type { Category, Entry } from '@/models/month'
 import { CategorySelect } from '@/components/ui/CategorySelect'
 
@@ -151,7 +151,7 @@ function ManualTotal({ bill, actions }: { bill: Entry; actions: MonthActions }) 
 
   return (
     <form onSubmit={handleSubmit} className="flex items-end gap-2">
-      <TextField label="Total sem detalhar (R$)" inputMode="decimal" value={value} onChange={(e) => setValue(onlyAmount(e.target.value))} placeholder="0,00" className="flex-1" />
+      <TextField label="Total sem detalhar (R$)" inputMode="numeric" value={value} onChange={(e) => setValue(maskAmount(e.target.value))} placeholder="0,00" className="flex-1" />
       <Button type="submit" variant="secondary" loading={actions.updateEntry.isPending}>
         Salvar
       </Button>
@@ -196,9 +196,9 @@ function AddPurchaseForm({ bill, categories, actions }: { bill: Entry; categorie
         <TextField
           label={parcels > 1 ? 'Valor da parcela (R$)' : 'Valor (R$)'}
           required
-          inputMode="decimal"
+          inputMode="numeric"
           value={amount}
-          onChange={(e) => setAmount(onlyAmount(e.target.value))}
+          onChange={(e) => setAmount(maskAmount(e.target.value))}
           placeholder="0,00"
         />
         <TextField label="Parcelas" type="text" inputMode="numeric" pattern="[0-9]*" value={installments} onChange={(e) => setInstallments(onlyDigits(e.target.value))} />

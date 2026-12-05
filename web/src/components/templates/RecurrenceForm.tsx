@@ -3,7 +3,7 @@ import { Alert } from '@/components/ui/Alert'
 import { CategorySelect } from '@/components/ui/CategorySelect'
 import { SelectField } from '@/components/ui/SelectField'
 import { TextField } from '@/components/ui/TextField'
-import { currentMonth, formatAmountInput, onlyAmount, onlyDigits, parseCurrency } from '@/lib/format'
+import { currentMonth, formatAmountInput, maskAmount, onlyDigits, parseCurrency } from '@/lib/format'
 import { fromMonthInput, toMonthInput } from '@/lib/monthInput'
 import type { Category, Group } from '@/models/month'
 import type { Recurrence, TemplateData } from '@/models/templates'
@@ -76,7 +76,7 @@ export function RecurrenceForm({ groups, categories, recurrence, formId, error, 
       <CategorySelect categories={categories} value={categoryId} onChange={setCategoryId} />
       <TextField label="Descrição" required maxLength={120} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Ex.: Aluguel" />
       <div className="grid grid-cols-2 gap-3">
-        <TextField label="Valor mensal (R$)" required inputMode="decimal" value={amount} onChange={(e) => setAmount(onlyAmount(e.target.value))} placeholder="0,00" />
+        <TextField label="Valor mensal (R$)" required inputMode="numeric" value={amount} onChange={(e) => setAmount(maskAmount(e.target.value))} placeholder="0,00" />
         <TextField
           label="Vence dia"
           type="text"
