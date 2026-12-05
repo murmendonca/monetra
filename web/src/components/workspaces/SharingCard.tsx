@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
+import { CloseIcon, RepeatIcon, TrashIcon } from '@/components/ui/icons'
+import { RowButton } from '@/components/ui/RowButton'
 import { SelectField } from '@/components/ui/SelectField'
 import { TextField } from '@/components/ui/TextField'
 import { useInvitations, useSharingActions } from '@/hooks/useInvitations'
@@ -63,7 +65,7 @@ export function SharingCard() {
                 <p className="truncate text-sm text-slate-500">{m.email}</p>
               </div>
               {isOwner && m.role !== 'Owner' ? (
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1.5">
                   <label className="sr-only" htmlFor={`role-${m.userId}`}>
                     Papel de {m.displayName}
                   </label>
@@ -72,17 +74,19 @@ export function SharingCard() {
                     value={m.role}
                     disabled={actions.changeRole.isPending}
                     onChange={(e) => actions.changeRole.mutate({ userId: m.userId, role: e.target.value as WorkspaceRole })}
-                    className="min-h-10 rounded-lg border border-slate-300 bg-white px-2 text-sm"
+                    className="min-h-9 rounded-lg border border-slate-300 bg-white px-2 text-sm"
                   >
                     <option value="Editor">Editor</option>
                     <option value="Viewer">Leitor</option>
                   </select>
-                  <Button
-                    variant="ghost"
+                  <RowButton
+                    icon={TrashIcon}
+                    tone="danger"
+                    aria-label={`Remover ${m.displayName} do espaço`}
                     onClick={() => window.confirm(`Remover ${m.displayName} do espaço?`) && actions.removeMember.mutate(m.userId)}
                   >
                     Remover
-                  </Button>
+                  </RowButton>
                 </div>
               ) : (
                 <span className="shrink-0 rounded-full bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-800">
@@ -117,17 +121,18 @@ export function SharingCard() {
                         {workspaceRoleLabel[inv.role]} · vale até {formatDate(inv.expiresAt.slice(0, 10))}
                       </p>
                     </div>
-                    <div className="flex gap-1">
-                      <Button
-                        variant="ghost"
+                    <div className="flex gap-1.5">
+                      <RowButton
+                        icon={RepeatIcon}
+                        aria-label={`Reenviar convite para ${inv.email}`}
                         loading={actions.resend.isPending && actions.resend.variables === inv.id}
                         onClick={() => actions.resend.mutate(inv.id, { onSuccess: (result) => setLastLink(result) })}
                       >
                         Reenviar
-                      </Button>
-                      <Button variant="ghost" onClick={() => actions.revoke.mutate(inv.id)}>
-                        Cancelar
-                      </Button>
+                      </RowButton>
+                      <RowButton icon={CloseIcon} tone="danger" aria-label={`Cancelar convite para ${inv.email}`} onClick={() => actions.revoke.mutate(inv.id)}>
+                        Cancelar convite
+                      </RowButton>
                     </div>
                   </li>
                 ))}

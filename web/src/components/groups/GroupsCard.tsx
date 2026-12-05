@@ -2,7 +2,8 @@ import { useState, type FormEvent } from 'react'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
-import { ArrowDownIcon, ArrowUpIcon } from '@/components/ui/icons'
+import { ArrowDownIcon, ArrowUpIcon, EyeIcon, EyeOffIcon, PencilIcon } from '@/components/ui/icons'
+import { RowButton } from '@/components/ui/RowButton'
 import { useGroupActions, useGroups } from '@/hooks/useMonth'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import type { EntryKind, Group } from '@/models/month'
@@ -36,7 +37,7 @@ export function GroupsCard() {
 
       <ul className="divide-y divide-slate-100 rounded-lg ring-1 ring-slate-200">
         {groups.map((group, index) => (
-          <li key={group.id} className="flex min-h-14 items-center gap-2 px-3 py-2">
+          <li key={group.id} className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
             {editingId === group.id ? (
               <RenameForm
                 group={group}
@@ -46,7 +47,7 @@ export function GroupsCard() {
               />
             ) : (
               <>
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 basis-40">
                   <p className={`truncate font-medium ${group.active ? 'text-slate-900' : 'text-slate-400 line-through'}`}>{group.name}</p>
                   <p className="text-xs text-slate-500">
                     {kindLabel[group.kind]}
@@ -54,39 +55,46 @@ export function GroupsCard() {
                   </p>
                 </div>
                 {canEdit && (
-                  <div className="flex shrink-0 items-center gap-0.5">
-                    <button
-                      onClick={() => move(index, -1)}
-                      disabled={index === 0 || actions.reorder.isPending}
-                      aria-label={`Subir ${group.name}`}
-                      className="flex size-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-30"
-                    >
-                      <ArrowUpIcon className="size-4" />
-                    </button>
-                    <button
-                      onClick={() => move(index, 1)}
-                      disabled={index === groups.length - 1 || actions.reorder.isPending}
-                      aria-label={`Descer ${group.name}`}
-                      className="flex size-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-30"
-                    >
-                      <ArrowDownIcon className="size-4" />
-                    </button>
-                    <button
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <div className="flex items-center" role="group" aria-label={`Ordem de ${group.name}`}>
+                      <button
+                        onClick={() => move(index, -1)}
+                        disabled={index === 0 || actions.reorder.isPending}
+                        aria-label={`Subir ${group.name}`}
+                        title="Subir"
+                        className="flex size-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-30 disabled:hover:bg-transparent"
+                      >
+                        <ArrowUpIcon className="size-4" />
+                      </button>
+                      <button
+                        onClick={() => move(index, 1)}
+                        disabled={index === groups.length - 1 || actions.reorder.isPending}
+                        aria-label={`Descer ${group.name}`}
+                        title="Descer"
+                        className="flex size-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-30 disabled:hover:bg-transparent"
+                      >
+                        <ArrowDownIcon className="size-4" />
+                      </button>
+                    </div>
+                    <RowButton
+                      icon={PencilIcon}
+                      aria-label={`Renomear ${group.name}`}
                       onClick={() => {
                         actions.update.reset()
                         setEditingId(group.id)
                       }}
-                      className="min-h-9 rounded-lg px-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
                     >
                       Renomear
-                    </button>
-                    <button
+                    </RowButton>
+                    <RowButton
+                      icon={group.active ? EyeOffIcon : EyeIcon}
+                      className="min-w-27"
+                      aria-label={`${group.active ? 'Desativar' : 'Ativar'} ${group.name}`}
                       onClick={() => actions.update.mutate({ groupId: group.id, input: { name: group.name, active: !group.active } })}
                       disabled={actions.update.isPending}
-                      className="min-h-9 rounded-lg px-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-60"
                     >
                       {group.active ? 'Desativar' : 'Ativar'}
-                    </button>
+                    </RowButton>
                   </div>
                 )}
               </>

@@ -13,7 +13,9 @@ import { CategoriesCard } from '@/components/groups/CategoriesCard'
 import { GroupsCard } from '@/components/groups/GroupsCard'
 import { ImportCard } from '@/components/workspaces/ImportCard'
 import { ActionMenu } from '@/components/ui/ActionMenu'
-import { CalendarIcon, PencilIcon, TrashIcon } from '@/components/ui/icons'
+import { CalendarIcon, CheckIcon, PencilIcon, TrashIcon } from '@/components/ui/icons'
+import { RowButton } from '@/components/ui/RowButton'
+import { WorkspaceMonogram } from '@/components/layout/WorkspaceSwitcher'
 import { WorkspaceForm, type WorkspaceAction } from '@/components/workspaces/WorkspaceForm'
 import { useCreateWorkspace } from '@/hooks/useWorkspaces'
 import { workspaceRoleLabel, type Workspace } from '@/models/workspace'
@@ -108,34 +110,42 @@ export function WorkspacesPage() {
       </div>
 
       {shows('espacos') && (
-        <div id="espacos">
+        <div className="scroll-mt-20" id="espacos">
           <Card title="Seus espaços">
             <ul className="mb-6 divide-y divide-slate-100">
               {workspaces.map((w) => (
-                <li key={w.id} className="flex items-center justify-between gap-3 py-3">
-                  <div className="min-w-0">
-                    <p className="truncate font-medium">{w.name}</p>
+                <li key={w.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
+                  <WorkspaceMonogram workspace={w} />
+                  <div className="min-w-0 flex-1 basis-32">
+                    <p className="flex items-center gap-2 font-medium">
+                      <span className="truncate">{w.name}</span>
+                      {w.id === active.id && (
+                        <span className="shrink-0 rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-800 ring-1 ring-brand-200">Ativo</span>
+                      )}
+                    </p>
                     <p className="text-sm text-slate-500">
                       {workspaceRoleLabel[w.role]} · {w.memberCount} {w.memberCount === 1 ? 'pessoa' : 'pessoas'}
                     </p>
                   </div>
-                  <div className="flex shrink-0 items-center gap-1">
-                    {w.id === active.id ? (
-                      <span className="px-2 text-sm font-semibold text-brand-700">Ativo</span>
-                    ) : (
-                      <Button variant="secondary" onClick={() => setActiveId(w.id)}>
+                  <div className="ml-12 flex shrink-0 items-center gap-1.5 sm:ml-0">
+                    {w.id !== active.id && (
+                      <RowButton icon={CheckIcon} aria-label={`Usar ${w.name}`} onClick={() => setActiveId(w.id)}>
                         Usar
-                      </Button>
+                      </RowButton>
                     )}
                     {w.role === 'Owner' && (
-                      <ActionMenu
-                        label={`Ações de ${w.name}`}
-                        actions={[
-                          { label: 'Renomear', icon: PencilIcon, onSelect: () => setEditing({ workspace: w, action: 'rename' }) },
-                          { label: 'Apagar todos os meses', icon: CalendarIcon, tone: 'danger', onSelect: () => setEditing({ workspace: w, action: 'clear' }) },
-                          { label: 'Excluir espaço', icon: TrashIcon, tone: 'danger', onSelect: () => setEditing({ workspace: w, action: 'delete' }) },
-                        ]}
-                      />
+                      <>
+                        <RowButton icon={PencilIcon} aria-label={`Renomear ${w.name}`} onClick={() => setEditing({ workspace: w, action: 'rename' })}>
+                          Renomear
+                        </RowButton>
+                        <ActionMenu
+                          label={`Mais ações de ${w.name}`}
+                          actions={[
+                            { label: 'Apagar todos os meses', icon: CalendarIcon, tone: 'danger', onSelect: () => setEditing({ workspace: w, action: 'clear' }) },
+                            { label: 'Excluir espaço', icon: TrashIcon, tone: 'danger', onSelect: () => setEditing({ workspace: w, action: 'delete' }) },
+                          ]}
+                        />
+                      </>
                     )}
                   </div>
                 </li>
@@ -147,37 +157,37 @@ export function WorkspacesPage() {
       )}
 
       {shows('grupos') && (
-        <div id="grupos">
+        <div className="scroll-mt-20" id="grupos">
           <GroupsCard />
         </div>
       )}
 
       {shows('categorias') && (
-        <div id="categorias">
+        <div className="scroll-mt-20" id="categorias">
           <CategoriesCard />
         </div>
       )}
 
       {shows('cartoes') && (
-        <div id="cartoes">
+        <div className="scroll-mt-20" id="cartoes">
           <CardsSection />
         </div>
       )}
 
       {shows('compartilhamento') && (
-        <div id="compartilhamento">
+        <div className="scroll-mt-20" id="compartilhamento">
           <SharingCard />
         </div>
       )}
 
       {shows('avisos') && (
-        <div id="avisos">
+        <div className="scroll-mt-20" id="avisos">
           <NotificationsCard />
         </div>
       )}
 
       {shows('importar') && (
-        <div id="importar">
+        <div className="scroll-mt-20" id="importar">
           <ImportCard />
         </div>
       )}

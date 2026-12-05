@@ -4,7 +4,8 @@ import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Card as Panel } from '@/components/ui/Card'
 import { Dialog } from '@/components/ui/Dialog'
-import { PlusIcon } from '@/components/ui/icons'
+import { EyeIcon, EyeOffIcon, PencilIcon, PlusIcon } from '@/components/ui/icons'
+import { RowButton } from '@/components/ui/RowButton'
 import { useCardActions, useCards } from '@/hooks/useCards'
 import { useGroups } from '@/hooks/useMonth'
 import { useWorkspace } from '@/hooks/useWorkspace'
@@ -44,8 +45,13 @@ export function CardsSection() {
         {cards?.length === 0 && <p className="text-sm text-slate-500">Nenhum cartão cadastrado.</p>}
         <ul className="divide-y divide-slate-100">
           {cards?.map((card) => (
-            <li key={card.id} className={`flex items-center gap-3 py-3 ${card.active ? '' : 'opacity-60'}`}>
-              <button className="min-w-0 flex-1 text-left disabled:cursor-default" disabled={!canEdit} onClick={() => open(card)}>
+            <li key={card.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
+              <button
+                className={`min-w-0 flex-1 basis-48 text-left disabled:cursor-default ${card.active ? '' : 'opacity-60'}`}
+                disabled={!canEdit}
+                onClick={() => open(card)}
+                tabIndex={-1}
+              >
                 <span className="flex items-center gap-2 font-medium">
                   <span className="truncate">{card.name}</span>
                   {card.isThirdParty && <span className="shrink-0 rounded bg-amber-50 px-1.5 text-[11px] font-semibold text-amber-800">terceiro</span>}
@@ -57,13 +63,20 @@ export function CardsSection() {
                 </span>
               </button>
               {canEdit && (
-                <Button
-                  variant="ghost"
-                  loading={actions.setActive.isPending && actions.setActive.variables?.id === card.id}
-                  onClick={() => actions.setActive.mutate({ id: card.id, active: !card.active })}
-                >
-                  {card.active ? 'Desativar' : 'Reativar'}
-                </Button>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <RowButton icon={PencilIcon} aria-label={`Editar ${card.name}`} onClick={() => open(card)}>
+                    Editar
+                  </RowButton>
+                  <RowButton
+                    icon={card.active ? EyeOffIcon : EyeIcon}
+                      className="min-w-27"
+                    aria-label={`${card.active ? 'Desativar' : 'Reativar'} ${card.name}`}
+                    loading={actions.setActive.isPending && actions.setActive.variables?.id === card.id}
+                    onClick={() => actions.setActive.mutate({ id: card.id, active: !card.active })}
+                  >
+                    {card.active ? 'Desativar' : 'Reativar'}
+                  </RowButton>
+                </div>
               )}
             </li>
           ))}

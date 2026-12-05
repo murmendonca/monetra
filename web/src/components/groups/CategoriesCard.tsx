@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
+import { EyeIcon, EyeOffIcon, PencilIcon } from '@/components/ui/icons'
+import { RowButton } from '@/components/ui/RowButton'
 import { useCategories, useCategoryActions } from '@/hooks/useCategories'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import type { Category } from '@/models/month'
@@ -35,7 +37,7 @@ export function CategoriesCard() {
       {categories.length > 0 && (
         <ul className="divide-y divide-slate-100 rounded-lg ring-1 ring-slate-200">
           {categories.map((category) => (
-            <li key={category.id} className="flex min-h-12 items-center gap-2 px-3 py-1.5">
+            <li key={category.id} className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2">
               {editingId === category.id ? (
                 <RenameForm
                   category={category}
@@ -47,28 +49,31 @@ export function CategoriesCard() {
                 />
               ) : (
                 <>
-                  <span className={`min-w-0 flex-1 truncate font-medium ${category.active ? 'text-slate-900' : 'text-slate-400 line-through'}`}>
-                    {category.name}
-                    {!category.active && <span className="ml-2 text-xs font-normal no-underline">desativada</span>}
+                  <span className="min-w-0 flex-1 basis-40 truncate font-medium">
+                    <span className={category.active ? 'text-slate-900' : 'text-slate-400 line-through'}>{category.name}</span>
+                    {!category.active && <span className="ml-2 text-xs font-normal text-slate-500">desativada</span>}
                   </span>
                   {canEdit && (
-                    <div className="flex shrink-0 items-center gap-0.5">
-                      <button
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <RowButton
+                        icon={PencilIcon}
+                        aria-label={`Renomear ${category.name}`}
                         onClick={() => {
                           actions.update.reset()
                           setEditingId(category.id)
                         }}
-                        className="min-h-9 rounded-lg px-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
                       >
                         Renomear
-                      </button>
-                      <button
+                      </RowButton>
+                      <RowButton
+                        icon={category.active ? EyeOffIcon : EyeIcon}
+                      className="min-w-27"
+                        aria-label={`${category.active ? 'Desativar' : 'Ativar'} ${category.name}`}
                         onClick={() => actions.update.mutate({ id: category.id, input: { name: category.name, active: !category.active } })}
                         disabled={actions.update.isPending}
-                        className="min-h-9 rounded-lg px-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-60"
                       >
                         {category.active ? 'Desativar' : 'Ativar'}
-                      </button>
+                      </RowButton>
                     </div>
                   )}
                 </>
