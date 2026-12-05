@@ -43,7 +43,9 @@ export const monthService = {
   setPaid: (workspaceId: number, entryId: number, paid: boolean) =>
     api.put<Entry>(`/workspaces/${workspaceId}/entries/${entryId}/paid`, { paid }),
 
-  deleteEntry: (workspaceId: number, entryId: number) => api.delete<void>(`/workspaces/${workspaceId}/entries/${entryId}`),
+  /** `includeFollowing`: também os pendentes dos meses seguintes (encerra o fixo/parcelamento ou apaga as cópias do avulso). */
+  deleteEntry: (workspaceId: number, entryId: number, includeFollowing = false) =>
+    api.delete<void>(`/workspaces/${workspaceId}/entries/${entryId}${includeFollowing ? '?includeFollowing=true' : ''}`),
 
   addPurchase: (workspaceId: number, entryId: number, input: PurchaseInput & { installments: number }) =>
     api.post<Entry>(`/workspaces/${workspaceId}/entries/${entryId}/purchases`, input),

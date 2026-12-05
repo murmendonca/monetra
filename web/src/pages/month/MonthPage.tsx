@@ -17,15 +17,18 @@ import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
 import { PlusIcon, TrashIcon } from '@/components/ui/icons'
-import { useFollowingCopies, useGroupActions, useGroups, useMonth, useMonthActions } from '@/hooks/useMonth'
+import { followingCopiesQuery, useFollowingCopies, useGroupActions, useGroups, useMonth, useMonthActions } from '@/hooks/useMonth'
 import { useInstallmentPlans, useRecurrences, useTemplateActions } from '@/hooks/useTemplates'
 import { SeriesInfo } from '@/components/month/SeriesInfo'
 import { EndForm } from '@/components/templates/EndForm'
 import type { InstallmentPlan, Recurrence } from '@/models/templates'
 import { useCategories, useCategoryActions } from '@/hooks/useCategories'
 import { useWorkspace } from '@/hooks/useWorkspace'
-import { currentMonth } from '@/lib/format'
-import type { Entry, EntryInput, Group, MonthDetail, MonthSummary } from '@/models/month'
+import { currentMonth, monthLabel } from '@/lib/format'
+import type { Entry, EntryInput, FollowingCopy, Group, MonthDetail, MonthSummary } from '@/models/month'
+
+/** Exclusão que precisa perguntar "só este mês ou este e os próximos". */
+type DeletingState = { entry: Entry; series: 'fixo' | 'parcelamento' | null; copies: FollowingCopy[] } | null
 
 type EditorState = { mode: 'create'; groupId?: number } | { mode: 'edit'; entry: Entry } | { mode: 'bill'; entryId: number } | null
 
@@ -136,6 +139,7 @@ function OpenedMonth({ detail, groups, canEdit, actions }: { detail: MonthDetail
   // Excluídos aguardando o "Desfazer": somem da tela na hora e só vão para a API quando o aviso expira.
   const [hidden, setHidden] = useState<ReadonlySet<number>>(new Set())
   const [history, setHistory] = useState<Entry | null>(null)
+  const [deleting, setDeleting] = useState<DeletingState>(null)
   const entries = detail.entries.filter((e) => !hidden.has(e.id))
   // Encerrar a série do lançamento aberto: abre por cima da gaveta de edição.
   const [ending, setEnding] = useState<{ kind: 'recurrence'; item: Recurrence } | { kind: 'plan'; item: InstallmentPlan } | null>(null)
@@ -199,8 +203,22 @@ function OpenedMonth({ detail, groups, canEdit, actions }: { detail: MonthDetail
     }
   }
 
-  function handleDelete(entry: Entry) {
+  /**
+   * Fixo, parcela ou avulso que se repete nos próximos meses: pergunta antes até onde excluir.
+   * O resto (e faturas de cartão) sai direto, com "Desfazer".
+   */
+  async function handleDelete(entry: Entry) {
     setEditor(null)
+    const series = entry.recurrenceId ? 'fixo' : entry.installmentPlanId ? 'parcelamento' : null
+    if (series) return setDeleting({ entry, series, copies: [] })
+    if (entry.cardId !== null) return removeEntry(entry, false)
+    const copies = await queryClient.fetchQuery(followingCopiesQuery(active.id, entry.id)).catch(() => [])
+    if (copies.length > 0) return setDeleting({ entry, series: null, copies })
+    removeEntry(entry, false)
+  }
+
+  function removeEntry(entry: Entry, includeFollowing: boolean) {
+    setDeleting(null)
     const workspaceId = active.id
     const restore = () =>
       setHidden((current) => {
@@ -210,12 +228,12 @@ function OpenedMonth({ detail, groups, canEdit, actions }: { detail: MonthDetail
       })
     setHidden((current) => new Set(current).add(entry.id))
     toast({
-      message: `"${entry.description}" excluído`,
+      message: includeFollowing ? `"${entry.description}" excluído deste mês em diante` : `"${entry.description}" excluído`,
       action: { label: 'Desfazer', onClick: restore },
       // Chama o serviço direto (e não a mutation da tela): precisa funcionar mesmo se a pessoa já saiu do mês.
       onExpire: () =>
         monthService
-          .deleteEntry(workspaceId, entry.id)
+          .deleteEntry(workspaceId, entry.id, includeFollowing)
           .then(() => queryClient.invalidateQueries({ queryKey: ['workspaces', workspaceId] }))
           .catch((err: Error) => {
             restore()
@@ -388,6 +406,32 @@ function OpenedMonth({ detail, groups, canEdit, actions }: { detail: MonthDetail
             ) : undefined
           }
         />
+      </Dialog>
+
+      <Dialog open={deleting !== null} title={deleting ? `Excluir “${deleting.entry.description}”` : ''} onClose={() => setDeleting(null)}>
+        {deleting && (
+          <div className="space-y-4">
+            <p className="text-sm text-slate-600">
+              {deleting.series
+                ? `Este lançamento é um ${deleting.series}. Excluir só ${monthLabel(detail.year, detail.month).toLowerCase()} ou também os próximos meses?`
+                : `“${deleting.entry.description}” também está em ${deleting.copies.length === 1 ? 'mais 1 mês' : `mais ${deleting.copies.length} meses`} em aberto. Excluir só deste mês ou também dos próximos?`}
+            </p>
+            <p className="text-xs text-slate-500">
+              {deleting.series
+                ? `“Este e os próximos” encerra o ${deleting.series} e tira dos meses seguintes o que ainda não foi pago.`
+                : '“Este e os próximos” tira dos meses seguintes o que ainda não foi pago.'}{' '}
+              Meses anteriores e fechados não mudam.
+            </p>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Button variant="secondary" onClick={() => removeEntry(deleting.entry, false)}>
+                Só este mês
+              </Button>
+              <Button variant="danger" onClick={() => removeEntry(deleting.entry, true)}>
+                <TrashIcon className="size-4" /> Este e os próximos
+              </Button>
+            </div>
+          </div>
+        )}
       </Dialog>
 
       <Dialog open={ending !== null} title={ending?.kind === 'plan' ? 'Quitar parcelamento antes' : 'Encerrar fixo mensal'} onClose={() => setEnding(null)}>

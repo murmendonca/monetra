@@ -32,10 +32,10 @@ public class EntryController(IMediator mediator) : BaseController
         return HandleResult(await mediator.Send(command, ct));
     }
 
-    /// <summary>Exclui um lançamento.</summary>
+    /// <summary>Exclui um lançamento; com <c>includeFollowing</c>, também os pendentes dos meses seguintes (ver <see cref="DeleteEntryCommand"/>).</summary>
     [HttpDelete("{entryId:int}")]
-    public async Task<IActionResult> DeleteAsync([FromRoute] int workspaceId, [FromRoute] int entryId, CancellationToken ct)
-        => HandleNoContent(await mediator.Send(new DeleteEntryCommand { WorkspaceId = workspaceId, EntryId = entryId }, ct));
+    public async Task<IActionResult> DeleteAsync([FromRoute] int workspaceId, [FromRoute] int entryId, [FromQuery] bool includeFollowing, CancellationToken ct)
+        => HandleNoContent(await mediator.Send(new DeleteEntryCommand { WorkspaceId = workspaceId, EntryId = entryId, IncludeFollowing = includeFollowing }, ct));
 
     /// <summary>Lança uma compra na fatura do cartão (com parcelas, as próximas vão para as faturas seguintes).</summary>
     [HttpPost("{entryId:int}/purchases")]

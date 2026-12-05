@@ -98,10 +98,11 @@ export function useMonthActions(workspaceId: number, year: number, month: number
 export type MonthActions = ReturnType<typeof useMonthActions>
 
 /** Cópias avulsas do lançamento nos meses seguintes: para perguntar se o novo valor vale para elas também. */
+export const followingCopiesQuery = (workspaceId: number, entryId: number) => ({
+  queryKey: ['workspaces', workspaceId, 'entries', entryId, 'following-copies'],
+  queryFn: () => monthService.listFollowingCopies(workspaceId, entryId),
+})
+
 export function useFollowingCopies(workspaceId: number, entryId: number | null) {
-  return useQuery({
-    queryKey: ['workspaces', workspaceId, 'entries', entryId, 'following-copies'],
-    queryFn: () => monthService.listFollowingCopies(workspaceId, entryId!),
-    enabled: entryId !== null,
-  })
+  return useQuery({ ...followingCopiesQuery(workspaceId, entryId ?? 0), enabled: entryId !== null })
 }
