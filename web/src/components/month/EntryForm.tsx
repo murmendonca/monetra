@@ -1,7 +1,9 @@
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { Alert } from '@/components/ui/Alert'
 import { formatAmountInput, formatCurrency, monthLabel, maskAmount, onlyDigits, parseCurrency, shiftMonth } from '@/lib/format'
-import type { Category, Entry, EntryInput, EntryKind, FollowingCopy, Group, PurchaseInput } from '@/models/month'
+import type { Category, Entry, EntryInput, EntryKind, FollowingCopy, Group, NewPurchaseInput } from '@/models/month'
+import { findSimilar, visibleMatches, type Match, type MonthItem } from '@/lib/duplicates'
+import { DuplicateWarning, type DuplicateAction } from './DuplicateWarning'
 import type { TemplateData } from '@/models/templates'
 
 type Kind = 'expense' | 'income' | 'card'
@@ -14,7 +16,9 @@ export type EntrySubmission =
   /** months: quantos meses lançar (nulo = sem fim). */
   | { type: 'recurrence'; input: TemplateData & { months: number | null } }
   | { type: 'plan'; input: Omit<TemplateData, 'amount'> & { installmentAmount: number; totalInstallments: number } }
-  | { type: 'purchase'; billId: number; input: PurchaseInput & { installments: number } }
+  | { type: 'purchase'; billId: number; input: NewPurchaseInput }
+  /** "Atualizar este": em vez de lançar outro, aplica o que foi digitado num lançamento que já existe no mês. */
+  | { type: 'update-existing'; entryId: number; input: EntryInput }
 
 interface EntryFormProps {
   /** id do <form>: os botões de salvar ficam no rodapé fixo da gaveta, fora do form. */
@@ -36,6 +40,10 @@ interface EntryFormProps {
   series?: ReactNode
   /** Lançamento avulso em edição: as cópias dele nos meses seguintes (para perguntar se o novo valor vale para elas). */
   followingCopies?: FollowingCopy[]
+  /** O que já existe no mês (lançamentos e compras das faturas), para avisar de possível repetição. */
+  monthItems?: MonthItem[]
+  /** "Abrir" um lançamento parecido: troca a gaveta para ele (ou para a fatura, se for compra). */
+  onOpenExisting?: (entry: Entry) => void
   /** Cria um grupo sem sair do formulário; sem isso, a opção "+ Novo grupo" não aparece. */
   onCreateGroup?: (name: string, kind: EntryKind) => Promise<Group>
   categories: Category[]
@@ -158,7 +166,7 @@ function Chip({ selected, onClick, children }: { selected: boolean; onClick: () 
 const inputClass =
   'block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-900 placeholder:text-slate-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/30'
 
-export function EntryForm({ formId, year, month, groups: baseGroups, bills, closingDays, suggestions, entry, defaultGroupId, error, onSubmit, onCreateGroup, categories: baseCategories, onCreateCategory, series, followingCopies }: EntryFormProps) {
+export function EntryForm({ formId, year, month, groups: baseGroups, bills, closingDays, suggestions, entry, defaultGroupId, error, onSubmit, onCreateGroup, categories: baseCategories, onCreateCategory, series, followingCopies, monthItems, onOpenExisting }: EntryFormProps) {
   // Grupos criados aqui aparecem na hora, antes de a lista do servidor recarregar.
   const [createdGroups, setCreatedGroups] = useState<Group[]>([])
   const groups = [...baseGroups, ...createdGroups.filter((c) => !baseGroups.some((g) => g.id === c.id))]
@@ -201,6 +209,10 @@ export function EntryForm({ formId, year, month, groups: baseGroups, bills, clos
   const needsScope = (linked !== null && amountChanged) || asksCopies
   const shownScope = scope ?? (needsScope ? null : 'this')
   const [localError, setLocalError] = useState<string | null>(null)
+  // Possível repetição: o que confirmou ser outro (chave dos parecidos), e o avulso que a compra no cartão substitui.
+  const [ackKey, setAckKey] = useState('')
+  const [duplicateMissing, setDuplicateMissing] = useState(false)
+  const [replacing, setReplacing] = useState<MonthItem | null>(null)
 
   // Ao trocar de tipo, o grupo escolhido pode não valer mais: cai no primeiro do tipo.
   const effectiveGroupId = kindGroups.some((g) => g.id === groupId) ? groupId : (kindGroups[0]?.id ?? 0)
@@ -210,6 +222,16 @@ export function EntryForm({ formId, year, month, groups: baseGroups, bills, clos
   const monthCount = Math.max(1, Math.min(480, Number(monthsText) || 1))
   const isCard = kind === 'card'
   const allowsPaid = !editing && !isCard && repeat === 'once'
+
+  const matches: Match[] = monthItems
+    ? findSimilar(monthItems, { kind: isCard ? 'Expense' : entryKind, description, amount: parsedAmount }, entry ? [`e${entry.id}`] : isCard ? [`e${billId}`] : [])
+    : []
+  const strongKey = visibleMatches(matches, true)
+    .filter((m) => m.reason !== 'amount')
+    .map((m) => m.item.key)
+    .join(',')
+  const replacingNow = isCard && !editing && bills.length > 0 ? replacing : null
+  const needsDuplicateAnswer = !editing && strongKey !== '' && ackKey !== strongKey && replacingNow === null
 
   // Compra feita hoje, depois do fechamento da fatura deste mês: o certo é lançar na fatura do mês seguinte.
   const selectedBill = bills.find((b) => b.id === billId)
@@ -250,6 +272,10 @@ export function EntryForm({ formId, year, month, groups: baseGroups, bills, clos
     const keepOpen = (e.nativeEvent as SubmitEvent).submitter?.dataset.keep === 'true'
     if (parsedAmount === null || parsedAmount <= 0) return setLocalError('Informe um valor válido, por exemplo 1.234,56.')
     if (!description.trim()) return setLocalError('Informe uma descrição.')
+    if (needsDuplicateAnswer) {
+      setDuplicateMissing(true)
+      return setLocalError('Parece que isto já está lançado. Escolha uma opção no aviso abaixo da descrição.')
+    }
     if (needsScope && scope === null) {
       setScopeMissing(true)
       return setLocalError('Escolha se o novo valor vale só para este mês ou também para os próximos.')
@@ -262,7 +288,18 @@ export function EntryForm({ formId, year, month, groups: baseGroups, bills, clos
     if (isCard) {
       if (!billId) return setLocalError('Escolha a fatura do cartão.')
       return onSubmit(
-        { type: 'purchase', billId, input: { description: base.description, amount: parsedAmount, purchaseDate: null, installments: repeat === 'installments' ? parcelCount : 1, categoryId } },
+        {
+          type: 'purchase',
+          billId,
+          input: {
+            description: base.description,
+            amount: parsedAmount,
+            purchaseDate: null,
+            installments: repeat === 'installments' ? parcelCount : 1,
+            categoryId,
+            replacesEntryId: replacingNow?.entry.id ?? null,
+          },
+        },
         keepOpen,
       )
     }
@@ -293,6 +330,35 @@ export function EntryForm({ formId, year, month, groups: baseGroups, bills, clos
         scope: linked ? (scope ?? 'this') : 'this',
       },
       keepOpen,
+    )
+  }
+
+  function handleDuplicate(action: DuplicateAction, match: Match) {
+    if (action === 'open') return onOpenExisting?.(match.item.entry)
+    if (action === 'replace') {
+      setReplacing(match.item)
+      setDuplicateMissing(false)
+      return setLocalError(null)
+    }
+    // "Atualizar este": o que foi digitado vai para o lançamento existente, no lugar de criar outro.
+    if (parsedAmount === null || parsedAmount <= 0) return setLocalError('Informe um valor válido, por exemplo 1.234,56.')
+    if (!description.trim()) return setLocalError('Informe uma descrição.')
+    if (!effectiveGroupId) return setLocalError('Escolha um grupo.')
+    const existing = match.item.entry
+    onSubmit(
+      {
+        type: 'update-existing',
+        entryId: existing.id,
+        input: {
+          groupId: effectiveGroupId,
+          description: description.trim(),
+          amount: parsedAmount,
+          dueDay: dueDay ? Number(dueDay) : existing.dueDay,
+          notes: notes.trim() || existing.notes,
+          categoryId: categoryId ?? existing.categoryId,
+        },
+      },
+      false,
     )
   }
 
@@ -359,6 +425,32 @@ export function EntryForm({ formId, year, month, groups: baseGroups, bills, clos
           ))}
         </datalist>
       </div>
+
+      {replacingNow ? (
+        <div className="flex items-start justify-between gap-3 rounded-xl bg-violet-50 p-3 text-sm text-violet-950 ring-1 ring-violet-200">
+          <p>
+            Ao salvar, <strong>“{replacingNow.description}”</strong> ({replacingNow.where}, {formatCurrency(replacingNow.amount)}) sai do mês e entra esta compra na
+            fatura {bills.find((b) => b.id === billId)?.description ?? 'escolhida'}.
+          </p>
+          <button type="button" onClick={() => setReplacing(null)} className="min-h-9 shrink-0 rounded-lg px-2 text-sm font-semibold text-violet-800 hover:bg-violet-100">
+            Desfazer
+          </button>
+        </div>
+      ) : (
+        <DuplicateWarning
+          matches={matches}
+          creating={!editing}
+          card={isCard && bills.length > 0}
+          acknowledged={strongKey !== '' && ackKey === strongKey}
+          missing={duplicateMissing && needsDuplicateAnswer}
+          onAcknowledge={() => {
+            setAckKey(strongKey)
+            setDuplicateMissing(false)
+            setLocalError(null)
+          }}
+          onAction={handleDuplicate}
+        />
+      )}
 
       {isCard ? (
         bills.length === 0 ? (

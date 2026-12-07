@@ -53,6 +53,9 @@ export interface CardPurchase {
   categoryId: number | null
 }
 
+/** Compra nova na fatura. `replacesEntryId`: avulso do mesmo mês que ela substitui (é excluído junto). */
+export type NewPurchaseInput = PurchaseInput & { installments: number; replacesEntryId?: number | null }
+
 export interface PurchaseInput {
   description: string
   amount: number

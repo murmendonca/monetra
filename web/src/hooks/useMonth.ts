@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { EntryInput, EntryKind, MonthNoteInput, PurchaseInput } from '@/models/month'
+import type { EntryInput, EntryKind, MonthNoteInput, NewPurchaseInput } from '@/models/month'
 import { monthService } from '@/services/monthService'
 
 export const monthQueryKey = (workspaceId: number, year: number, month: number) =>
@@ -83,7 +83,7 @@ export function useMonthActions(workspaceId: number, year: number, month: number
     }),
     // Compras parceladas mexem em outros meses e no progresso dos parcelamentos: recarrega tudo do espaço.
     addPurchase: useMutation({
-      mutationFn: ({ entryId, input }: { entryId: number; input: PurchaseInput & { installments: number } }) =>
+      mutationFn: ({ entryId, input }: { entryId: number; input: NewPurchaseInput }) =>
         monthService.addPurchase(workspaceId, entryId, input),
       onSuccess: () => queryClient.invalidateQueries({ queryKey: ['workspaces', workspaceId] }),
     }),

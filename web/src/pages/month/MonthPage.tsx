@@ -7,6 +7,7 @@ import { Navigate, useParams } from 'react-router-dom'
 import { BillDetail } from '@/components/month/BillDetail'
 import { EntryForm, type EntrySubmission } from '@/components/month/EntryForm'
 import { EntryList } from '@/components/month/EntryList'
+import { MoveEntryDialog, type MoveTarget } from '@/components/month/MoveEntryDialog'
 import { MonthNavigator } from '@/components/month/MonthNavigator'
 import { MonthNotes } from '@/components/month/MonthNotes'
 import { OpenMonthCard } from '@/components/month/OpenMonthCard'
@@ -25,6 +26,7 @@ import type { InstallmentPlan, Recurrence } from '@/models/templates'
 import { useCategories, useCategoryActions } from '@/hooks/useCategories'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { currentMonth, monthLabel } from '@/lib/format'
+import { likelyDuplicates, monthItems } from '@/lib/duplicates'
 import type { Entry, EntryInput, FollowingCopy, Group, MonthDetail, MonthSummary } from '@/models/month'
 
 /** Exclusão que precisa perguntar "só este mês ou este e os próximos". */
@@ -140,6 +142,7 @@ function OpenedMonth({ detail, groups, canEdit, actions }: { detail: MonthDetail
   const [hidden, setHidden] = useState<ReadonlySet<number>>(new Set())
   const [history, setHistory] = useState<Entry | null>(null)
   const [deleting, setDeleting] = useState<DeletingState>(null)
+  const [moving, setMoving] = useState<Entry | null>(null)
   const entries = detail.entries.filter((e) => !hidden.has(e.id))
   // Encerrar a série do lançamento aberto: abre por cima da gaveta de edição.
   const [ending, setEnding] = useState<{ kind: 'recurrence'; item: Recurrence } | { kind: 'plan'; item: InstallmentPlan } | null>(null)
@@ -182,7 +185,19 @@ function OpenedMonth({ detail, groups, canEdit, actions }: { detail: MonthDetail
       case 'plan':
         return templates.createPlan.mutate({ ...submission.input, firstInstallmentNumber: 1, firstYear: detail.year, firstMonth: detail.month }, done)
       case 'purchase':
-        return actions.addPurchase.mutate({ entryId: submission.billId, input: submission.input }, done)
+        return actions.addPurchase.mutate({ entryId: submission.billId, input: submission.input }, {
+          onSuccess: () => {
+            done.onSuccess()
+            if (submission.input.replacesEntryId) toast({ message: `"${submission.input.description}" agora está na fatura, e o lançamento avulso saiu` })
+          },
+        })
+      case 'update-existing':
+        return actions.updateEntry.mutate({ entryId: submission.entryId, input: submission.input }, {
+          onSuccess: () => {
+            setEditor(null)
+            toast({ message: `"${submission.input.description}" atualizado, sem lançar outro` })
+          },
+        })
     }
   }
 
@@ -201,6 +216,35 @@ function OpenedMonth({ detail, groups, canEdit, actions }: { detail: MonthDetail
     } catch {
       // O erro aparece no formulário pelo estado da mutation que falhou.
     }
+  }
+
+  /** "Mudar de grupo": outro grupo (só este mês ou, num fixo/parcela, também os próximos) ou a fatura de um cartão. */
+  function handleMove(entry: Entry, target: MoveTarget) {
+    const done = (message: string) => () => {
+      setMoving(null)
+      toast({ message })
+    }
+    if (target.type === 'bill') {
+      const bill = entries.find((e) => e.id === target.billId)
+      return actions.addPurchase.mutate(
+        {
+          entryId: target.billId,
+          input: { description: entry.description, amount: entry.amount, purchaseDate: null, installments: 1, categoryId: entry.categoryId, replacesEntryId: entry.id },
+        },
+        { onSuccess: done(`"${entry.description}" agora está na fatura ${bill?.description ?? ''}`.trim()) },
+      )
+    }
+    const groupName = groups.find((g) => g.id === target.groupId)?.name ?? ''
+    const input: EntryInput = {
+      groupId: target.groupId,
+      description: entry.description,
+      amount: entry.amount,
+      dueDay: entry.dueDay,
+      notes: entry.notes,
+      categoryId: entry.categoryId,
+    }
+    if (target.scope === 'following') return saveFollowing(entry, input, done(`"${entry.description}" foi para ${groupName} daqui em diante`))
+    actions.updateEntry.mutate({ entryId: entry.id, input }, { onSuccess: done(`"${entry.description}" foi para ${groupName}`) })
   }
 
   /**
@@ -275,6 +319,10 @@ function OpenedMonth({ detail, groups, canEdit, actions }: { detail: MonthDetail
     else if (!readOnly) setEditor({ mode: 'edit', entry })
   }
 
+  // Lançamentos e compras das faturas do mês: base do aviso de possível repetição (no formulário e na lista).
+  const items = monthItems(entries, (id) => groups.find((g) => g.id === id)?.name ?? 'Sem grupo')
+  const duplicates = likelyDuplicates(items)
+
   const actionError = actions.setPaid.error ?? actions.deleteEntry.error ?? actions.setClosed.error
 
   function openCreate(groupId?: number) {
@@ -317,6 +365,15 @@ function OpenedMonth({ detail, groups, canEdit, actions }: { detail: MonthDetail
           onTogglePaid={togglePaid}
           onPayAll={payAll}
           onEdit={openEntry}
+          onMove={
+            readOnly
+              ? undefined
+              : (entry) => {
+                  saving.forEach((m) => m.reset())
+                  setMoving(entry)
+                }
+          }
+          duplicates={duplicates}
           onDelete={handleDelete}
           onHistory={setHistory}
           onAdd={openCreate}
@@ -337,7 +394,20 @@ function OpenedMonth({ detail, groups, canEdit, actions }: { detail: MonthDetail
         {editor?.mode === 'bill' &&
           (() => {
             const bill = detail.entries.find((e) => e.id === editor.entryId)
-            return bill ? <BillDetail bill={bill} categories={categories} readOnly={readOnly} actions={actions} onDelete={() => handleDelete(bill)} /> : null
+            return bill ? (
+              <BillDetail
+                bill={bill}
+                categories={categories}
+                readOnly={readOnly}
+                actions={actions}
+                onDelete={() => handleDelete(bill)}
+                monthItems={items}
+                onOpenExisting={(existing) => {
+                  actions.addPurchase.reset()
+                  openEntry(existing)
+                }}
+              />
+            ) : null
           })()}
       </Dialog>
 
@@ -387,6 +457,11 @@ function OpenedMonth({ detail, groups, canEdit, actions }: { detail: MonthDetail
           categories={categories}
           onCreateCategory={(name) => categoryActions.create.mutateAsync(name)}
           followingCopies={followingCopies.data}
+          monthItems={items}
+          onOpenExisting={(existing) => {
+            saving.forEach((m) => m.reset())
+            openEntry(existing)
+          }}
           series={
             editor?.mode === 'edit' && (editor.entry.recurrenceId || editor.entry.installmentPlanId) ? (
               <SeriesInfo
@@ -406,6 +481,19 @@ function OpenedMonth({ detail, groups, canEdit, actions }: { detail: MonthDetail
             ) : undefined
           }
         />
+      </Dialog>
+
+      <Dialog open={moving !== null} title="Mudar de grupo" onClose={() => setMoving(null)}>
+        {moving && (
+          <MoveEntryDialog
+            entry={moving}
+            groups={groups}
+            bills={entries.filter((e) => e.cardId !== null)}
+            busy={savingNow}
+            error={saveError}
+            onMove={(target) => handleMove(moving, target)}
+          />
+        )}
       </Dialog>
 
       <Dialog open={deleting !== null} title={deleting ? `Excluir “${deleting.entry.description}”` : ''} onClose={() => setDeleting(null)}>

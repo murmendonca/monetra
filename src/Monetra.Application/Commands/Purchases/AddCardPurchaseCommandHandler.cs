@@ -40,6 +40,20 @@ public class AddCardPurchaseCommandHandler(
         if (bill.CardId is not int cardId)
             return Result.Failure<EntryResponse>("Compras só podem ser lançadas em faturas de cartão.");
 
+        if (command.ReplacesEntryId is int replacedId)
+        {
+            var replaced = await entryRepository.FindAsync(command.WorkspaceId, replacedId, ct);
+            if (replaced is null)
+                return Result.NotFound<EntryResponse>("O lançamento a substituir não foi encontrado.");
+            if (replaced.MonthId != bill.MonthId)
+                return Result.Failure<EntryResponse>("O lançamento a substituir é de outro mês.");
+            if (replaced.IsGenerated || replaced.IsPaid)
+                return Result.Failure<EntryResponse>("Só um lançamento avulso e em aberto pode virar compra no cartão.");
+
+            replaced.Month!.EnsureOpen();
+            entryRepository.Remove(replaced);
+        }
+
         if (command.Installments == 1)
         {
             var purchase = bill.AddPurchase(command.Description, command.Amount, command.PurchaseDate, currentUser.UserId);

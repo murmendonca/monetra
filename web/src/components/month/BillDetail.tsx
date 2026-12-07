@@ -3,6 +3,8 @@ import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { TextField } from '@/components/ui/TextField'
 import { CloseIcon } from '@/components/ui/icons'
+import { DuplicateWarning, type DuplicateAction } from '@/components/month/DuplicateWarning'
+import { findSimilar, visibleMatches, type Match, type MonthItem } from '@/lib/duplicates'
 import type { MonthActions } from '@/hooks/useMonth'
 import { formatAmountInput, formatCurrency, formatDate, maskAmount, onlyDigits, parseCurrency } from '@/lib/format'
 import type { Category, Entry } from '@/models/month'
@@ -14,10 +16,13 @@ interface Props {
   readOnly: boolean
   actions: MonthActions
   onDelete: () => void
+  /** Lançamentos e compras do mês, para avisar quando a compra parece já estar lançada. */
+  monthItems?: MonthItem[]
+  onOpenExisting?: (entry: Entry) => void
 }
 
 /** Fatura do cartão: total informado manualmente ou detalhado por compras. */
-export function BillDetail({ bill, categories, readOnly, actions, onDelete }: Props) {
+export function BillDetail({ bill, categories, readOnly, actions, onDelete, monthItems, onOpenExisting }: Props) {
   const categoryName = new Map(categories.map((c) => [c.id, c.name]))
   const detailed = bill.purchases.length > 0
   const purchasesTotal = bill.purchases.reduce((sum, p) => sum + p.amount, 0)
@@ -87,7 +92,7 @@ export function BillDetail({ bill, categories, readOnly, actions, onDelete }: Pr
         {!detailed && <p className="text-sm text-slate-500">Nenhuma compra detalhada. Adicione compras para o total ser a soma delas.</p>}
         <ul className="divide-y divide-slate-100">
           {bill.purchases.map((p) => (
-            <li key={p.id} className="flex items-center gap-3 py-2">
+            <li key={p.id} id={`purchase-${p.id}`} className="flex items-center gap-3 py-2">
               <div className="min-w-0 flex-1">
                 <p className="flex min-w-0 items-center gap-1.5 text-sm font-medium">
                   <span className="truncate">{p.description}</span>
@@ -123,7 +128,7 @@ export function BillDetail({ bill, categories, readOnly, actions, onDelete }: Pr
         {actions.deletePurchase.error && <Alert>{actions.deletePurchase.error.message}</Alert>}
       </section>
 
-      {!readOnly && <AddPurchaseForm bill={bill} categories={categories} actions={actions} />}
+      {!readOnly && <AddPurchaseForm bill={bill} categories={categories} actions={actions} monthItems={monthItems} onOpenExisting={onOpenExisting} />}
 
       {!readOnly && (
         <Button variant="ghost" loading={actions.deleteEntry.isPending} onClick={onDelete} className="w-full text-red-700 hover:bg-red-50">
@@ -160,28 +165,70 @@ function ManualTotal({ bill, actions }: { bill: Entry; actions: MonthActions }) 
   )
 }
 
-function AddPurchaseForm({ bill, categories, actions }: { bill: Entry; categories: Category[]; actions: MonthActions }) {
+interface AddPurchaseProps {
+  bill: Entry
+  categories: Category[]
+  actions: MonthActions
+  monthItems?: MonthItem[]
+  onOpenExisting?: (entry: Entry) => void
+}
+
+function AddPurchaseForm({ bill, categories, actions, monthItems, onOpenExisting }: AddPurchaseProps) {
   const [categoryId, setCategoryId] = useState<number | null>(null)
   const [description, setDescription] = useState('')
   const [amount, setAmount] = useState('')
   const [date, setDate] = useState('')
   const [installments, setInstallments] = useState('1')
   const [error, setError] = useState<string | null>(null)
+  const [ackKey, setAckKey] = useState('')
+  const [duplicateMissing, setDuplicateMissing] = useState(false)
+  const [replacing, setReplacing] = useState<MonthItem | null>(null)
   const parcels = Number(installments) || 1
+
+  // Mesmo aviso do "Novo lançamento": a compra parece já estar no mês (avulsa ou em alguma fatura)?
+  const matches: Match[] = monthItems ? findSimilar(monthItems, { kind: 'Expense', description, amount: parseCurrency(amount) }, [`e${bill.id}`]) : []
+  const strongKey = visibleMatches(matches, true)
+    .filter((m) => m.reason !== 'amount')
+    .map((m) => m.item.key)
+    .join(',')
+  const needsDuplicateAnswer = strongKey !== '' && ackKey !== strongKey && replacing === null
+
+  function handleDuplicate(action: DuplicateAction, match: Match) {
+    if (action === 'replace') {
+      setReplacing(match.item)
+      setDuplicateMissing(false)
+      setError(null)
+    } else if (action === 'open' && match.item.entry.id !== bill.id) {
+      onOpenExisting?.(match.item.entry)
+    } else if (action === 'open') {
+      // A compra parecida já está nesta fatura: na lista "Compras", logo acima.
+      document.getElementById(`purchase-${match.item.purchase?.id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    }
+  }
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
     const parsed = parseCurrency(amount)
     if (parsed === null || parsed <= 0) return setError('Informe um valor maior que zero.')
+    if (needsDuplicateAnswer) {
+      setDuplicateMissing(true)
+      return setError('Parece que esta compra já está lançada. Escolha uma opção no aviso abaixo da descrição.')
+    }
     setError(null)
     actions.addPurchase.mutate(
-      { entryId: bill.id, input: { description: description.trim(), amount: parsed, purchaseDate: date || null, installments: parcels, categoryId } },
+      {
+        entryId: bill.id,
+        input: { description: description.trim(), amount: parsed, purchaseDate: date || null, installments: parcels, categoryId, replacesEntryId: replacing?.entry.id ?? null },
+      },
       {
         onSuccess: () => {
           setDescription('')
           setAmount('')
           setDate('')
           setInstallments('1')
+          setAckKey('')
+          setDuplicateMissing(false)
+          setReplacing(null)
         },
       },
     )
@@ -192,6 +239,30 @@ function AddPurchaseForm({ bill, categories, actions }: { bill: Entry; categorie
       <h3 className="text-sm font-semibold text-slate-700">Adicionar compra</h3>
       {(error || actions.addPurchase.error) && <Alert>{error ?? actions.addPurchase.error?.message}</Alert>}
       <TextField label="Descrição" required maxLength={120} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Ex.: Mercado" />
+      {replacing ? (
+        <div className="flex items-start justify-between gap-3 rounded-xl bg-violet-50 p-3 text-sm text-violet-950 ring-1 ring-violet-200">
+          <p>
+            Ao adicionar, <strong>“{replacing.description}”</strong> ({replacing.where}, {formatCurrency(replacing.amount)}) sai do mês e entra esta compra na fatura.
+          </p>
+          <button type="button" onClick={() => setReplacing(null)} className="min-h-9 shrink-0 rounded-lg px-2 text-sm font-semibold text-violet-800 hover:bg-violet-100">
+            Desfazer
+          </button>
+        </div>
+      ) : (
+        <DuplicateWarning
+          matches={matches}
+          creating
+          card
+          acknowledged={strongKey !== '' && ackKey === strongKey}
+          missing={duplicateMissing && needsDuplicateAnswer}
+          onAcknowledge={() => {
+            setAckKey(strongKey)
+            setDuplicateMissing(false)
+            setError(null)
+          }}
+          onAction={handleDuplicate}
+        />
+      )}
       <div className="grid grid-cols-2 gap-3">
         <TextField
           label={parcels > 1 ? 'Valor da parcela (R$)' : 'Valor (R$)'}

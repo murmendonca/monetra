@@ -1,6 +1,6 @@
 import { useRef, useState, type MouseEvent, type PointerEvent } from 'react'
 import { ActionMenu, type MenuAction } from '@/components/ui/ActionMenu'
-import { CheckIcon, PencilIcon, PlusIcon, ReceiptIcon, SearchIcon, HistoryIcon, TrashIcon } from '@/components/ui/icons'
+import { CheckIcon, PencilIcon, PlusIcon, ReceiptIcon, SearchIcon, HistoryIcon, TrashIcon, MoveIcon } from '@/components/ui/icons'
 import { daysBetween, formatCurrency, formatDayMonth, todayIso } from '@/lib/format'
 import { GroupDot } from '@/components/ui/GroupDot'
 import type { Category, Entry, Group } from '@/models/month'
@@ -20,7 +20,11 @@ interface EntryListProps {
   onEdit: (entry: Entry) => void
   onDelete: (entry: Entry) => void
   onHistory: (entry: Entry) => void
+  /** "Mudar de grupo": outro grupo ou a fatura de um cartão. */
+  onMove?: (entry: Entry) => void
   onAdd: (groupId?: number) => void
+  /** Possíveis repetidos no mês: entryId → o outro ("Netflix · Fatura Nubank"). */
+  duplicates?: Map<number, string>
 }
 
 interface Section {
@@ -109,7 +113,7 @@ function context(entry: Entry, groupName: string | null) {
 // Colunas do desktop: descrição | vencimento | situação | valor | ações. Cabeçalho e linhas usam a mesma grade; os dados ocupam as 4 primeiras via subgrid.
 const columns = 'md:grid md:grid-cols-[minmax(0,1fr)_5rem_7.5rem_7.5rem_9.5rem] md:items-center'
 
-export function EntryList({ groups, categories, entries, readOnly, busyEntryId, onTogglePaid, onPayAll, onEdit, onDelete, onHistory, onAdd }: EntryListProps) {
+export function EntryList({ groups, categories, entries, readOnly, busyEntryId, onTogglePaid, onPayAll, onEdit, onDelete, onHistory, onMove, onAdd, duplicates }: EntryListProps) {
   const [filter, setFilter] = useState<Filter>('all')
   const [groupBy, setGroupByState] = useState<GroupBy>(readGroupBy)
   const [query, setQuery] = useState('')
@@ -251,7 +255,9 @@ export function EntryList({ groups, categories, entries, readOnly, busyEntryId, 
           onEdit={onEdit}
           onDelete={onDelete}
           onHistory={onHistory}
+          onMove={onMove}
           onAdd={onAdd}
+          duplicates={duplicates}
         />
       ))}
 
@@ -283,7 +289,9 @@ function SectionBlock({
   onEdit,
   onDelete,
   onHistory,
+  onMove,
   onAdd,
+  duplicates,
 }: {
   section: Section
   showGroup: boolean
@@ -298,7 +306,9 @@ function SectionBlock({
   onEdit: (entry: Entry) => void
   onDelete: (entry: Entry) => void
   onHistory: (entry: Entry) => void
+  onMove?: (entry: Entry) => void
   onAdd: (groupId?: number) => void
+  duplicates?: Map<number, string>
 }) {
   const { group, all, items } = section
   const [payingAll, setPayingAll] = useState(false)
@@ -363,6 +373,7 @@ function SectionBlock({
               groupName={showGroup ? (groupName.get(entry.groupId) ?? null) : null}
               groupDot={showGroup && entry.kind !== 'Income'}
               categoryName={entry.categoryId ? (categoryName.get(entry.categoryId) ?? null) : null}
+              duplicateOf={duplicates?.get(entry.id) ?? null}
               today={today}
               readOnly={readOnly}
               busy={busyEntryId === entry.id}
@@ -370,6 +381,7 @@ function SectionBlock({
               onEdit={onEdit}
               onDelete={onDelete}
               onHistory={onHistory}
+              onMove={onMove}
             />
           ))}
         </ul>
@@ -392,6 +404,7 @@ function EntryRow({
   groupName,
   groupDot,
   categoryName,
+  duplicateOf,
   today,
   readOnly,
   busy,
@@ -399,11 +412,14 @@ function EntryRow({
   onEdit,
   onDelete,
   onHistory,
+  onMove,
 }: {
   entry: Entry
   groupName: string | null
   groupDot: boolean
   categoryName: string | null
+  /** Outro lançamento do mês que parece ser o mesmo. */
+  duplicateOf: string | null
   today: string
   readOnly: boolean
   busy: boolean
@@ -411,6 +427,7 @@ function EntryRow({
   onEdit: (entry: Entry) => void
   onDelete: (entry: Entry) => void
   onHistory: (entry: Entry) => void
+  onMove?: (entry: Entry) => void
 }) {
   const isPaid = entry.status === 'Paid'
   const isIncome = entry.kind === 'Income'
@@ -420,7 +437,10 @@ function EntryRow({
       ? [{ label: 'Ver fatura', icon: ReceiptIcon, onSelect: () => onEdit(entry) }]
       : readOnly
         ? []
-        : [{ label: 'Editar', icon: PencilIcon, onSelect: () => onEdit(entry) }]),
+        : [
+            { label: 'Editar', icon: PencilIcon, onSelect: () => onEdit(entry) },
+            ...(onMove ? [{ label: 'Mudar de grupo', icon: MoveIcon, onSelect: () => onMove(entry) }] : []),
+          ]),
     { label: 'Histórico', icon: HistoryIcon, onSelect: () => onHistory(entry) },
     ...(readOnly ? [] : [{ label: entry.cardId !== null ? 'Excluir fatura' : 'Excluir', icon: TrashIcon, tone: 'danger' as const, onSelect: () => onDelete(entry) }]),
   ]
@@ -470,6 +490,15 @@ function EntryRow({
               )}
               {entry.recurrenceId && <span className="tag shrink-0 rounded bg-sky-50 px-1.5 text-xs leading-5 font-semibold text-sky-700">fixo</span>}
               {entry.cardId && <span className="tag shrink-0 rounded bg-violet-50 px-1.5 text-xs leading-5 font-semibold text-violet-700">cartão</span>}
+              {duplicateOf && (
+                <span
+                  className="tag shrink-0 rounded bg-amber-50 px-1.5 text-xs leading-5 font-semibold text-amber-800 ring-1 ring-amber-200"
+                  title={`Parece repetido. Também no mês: ${duplicateOf}`}
+                >
+                  repetido?
+                  <span className="sr-only">. Também no mês: {duplicateOf}</span>
+                </span>
+              )}
               {categoryName && <span className="tag shrink-0 rounded bg-teal-50 px-1.5 text-xs leading-5 font-semibold text-teal-800">{categoryName}</span>}
             </span>
             {/* No celular valor, situação e vencimento entram aqui (o nome fica com a largura toda); no desktop têm colunas próprias. */}

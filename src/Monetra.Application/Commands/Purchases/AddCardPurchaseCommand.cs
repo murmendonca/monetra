@@ -23,4 +23,10 @@ public class AddCardPurchaseCommand : BaseCommand<EntryResponse>
 
     /// <summary>Categoria opcional (nulo = sem categoria).</summary>
     public int? CategoryId { get; set; }
+
+    /// <summary>
+    /// Lançamento avulso do mesmo mês que esta compra substitui (era a mesma despesa lançada fora do cartão):
+    /// é excluído junto, na mesma operação. Precisa estar em aberto (não pago) e não ser fixo, parcela nem fatura.
+    /// </summary>
+    public int? ReplacesEntryId { get; set; }
 }
