@@ -248,7 +248,6 @@ export function EntryList({
                   selected ? 'text-white after:bg-white' : 'text-white/85 after:bg-transparent hover:text-white hover:after:bg-white/30'
                 }`}
               >
-                {t.group && t.group.kind !== 'Income' && <GroupDot groupId={t.group.id} size="sm" />}
                 {t.label}
                 <span className={`rounded-full px-1.5 text-xs leading-5 tabular-nums ${selected ? 'bg-white text-brand-800' : 'bg-white/15 text-white'}`}>{t.count}</span>
               </button>
