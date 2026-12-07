@@ -69,6 +69,27 @@ function writeGroupBy(value: GroupBy) {
   }
 }
 
+const groupTabKey = 'monetra.month.groupTab'
+
+/** Aba de grupo escolhida, lembrada ao trocar de mês (um grupo que não existe mais volta para "Tudo"). */
+function readGroupTab(): number | null {
+  try {
+    const value = Number(localStorage.getItem(groupTabKey))
+    return Number.isInteger(value) && value > 0 ? value : null
+  } catch {
+    return null
+  }
+}
+
+function writeGroupTab(value: number | null) {
+  try {
+    if (value === null) localStorage.removeItem(groupTabKey)
+    else localStorage.setItem(groupTabKey, String(value))
+  } catch {
+    // Sem armazenamento (aba privada): só não lembra a escolha.
+  }
+}
+
 /** Ignora maiúsculas e acentos: "agua" encontra "Água". */
 function normalize(text: string) {
   return text
@@ -131,7 +152,7 @@ export function EntryList({
   const [filter, setFilter] = useState<Filter>('all')
   const [groupBy, setGroupByState] = useState<GroupBy>(readGroupBy)
   const [query, setQuery] = useState('')
-  const [tab, setTab] = useState<number | null>(null)
+  const [tab, setTab] = useState<number | null>(readGroupTab)
   const tabsRef = useRef<HTMLDivElement>(null)
   const today = todayIso()
 
@@ -146,6 +167,7 @@ export function EntryList({
 
   function selectTab(id: number | null) {
     setTab(id)
+    writeGroupTab(id)
     tabsRef.current?.querySelector<HTMLElement>(`[data-tab="${id ?? 'all'}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
   }
 
@@ -223,14 +245,12 @@ export function EntryList({
                 tabIndex={selected ? 0 : -1}
                 onClick={() => selectTab(t.id)}
                 className={`relative flex min-h-11 shrink-0 items-center gap-2 px-3 text-sm font-medium whitespace-nowrap transition-colors after:absolute after:inset-x-2 after:bottom-0 after:h-[3px] after:rounded-t-full focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white ${
-                  selected ? 'text-white after:bg-brand-200' : 'text-brand-100/80 after:bg-transparent hover:text-white hover:after:bg-white/25'
+                  selected ? 'text-white after:bg-white' : 'text-white/85 after:bg-transparent hover:text-white hover:after:bg-white/30'
                 }`}
               >
                 {t.group && t.group.kind !== 'Income' && <GroupDot groupId={t.group.id} size="sm" />}
                 {t.label}
-                <span className={`rounded-full px-1.5 text-xs leading-5 tabular-nums ${selected ? 'bg-brand-200 text-brand-800' : 'bg-white/10 text-brand-100/80'}`}>
-                  {t.count}
-                </span>
+                <span className={`rounded-full px-1.5 text-xs leading-5 tabular-nums ${selected ? 'bg-white text-brand-800' : 'bg-white/15 text-white'}`}>{t.count}</span>
               </button>
             )
           })}
@@ -240,9 +260,9 @@ export function EntryList({
       </div>
 
       {/* A barra se ajusta à largura da lista (container), não da tela: no desktop a lista divide espaço com a coluna lateral. */}
-      <div className="@container border-b border-brand-100 bg-brand-50">
+      <div className="@container border-b border-slate-200 bg-white">
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 p-2.5 sm:p-3 @3xl:grid-cols-[auto_minmax(0,1fr)_auto]">
-          <div role="radiogroup" aria-label="Mostrar lançamentos" className="col-span-2 flex rounded-lg bg-brand-100/70 p-0.5 text-sm @3xl:col-span-1">
+          <div role="radiogroup" aria-label="Mostrar lançamentos" className="col-span-2 flex rounded-lg bg-slate-100 p-0.5 text-sm @3xl:col-span-1">
             {filterOptions.map(([value, label]) => (
               <button
                 key={value}
@@ -250,19 +270,21 @@ export function EntryList({
                 aria-checked={filter === value}
                 onClick={() => setFilter(value)}
                 className={`min-h-9 min-w-0 flex-1 rounded-md px-1.5 font-medium whitespace-nowrap transition-colors @3xl:flex-none @3xl:px-3 ${
-                  filter === value ? 'bg-white text-brand-800 shadow-sm' : 'text-brand-800/75 hover:text-brand-800'
+                  filter === value ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-700 hover:bg-white hover:text-slate-900'
                 }`}
               >
                 {label}{' '}
-                <span className={`hidden tabular-nums min-[400px]:inline ${value === 'overdue' && counts.overdue > 0 ? 'text-red-600' : 'text-brand-700/60'}`}>
+                <span
+                  className={`hidden tabular-nums min-[400px]:inline ${value === 'overdue' && counts.overdue > 0 ? (filter === value ? 'text-red-200' : 'text-red-600') : filter === value ? 'text-brand-100' : 'text-slate-500'}`}
+                >
                   {counts[value]}
                 </span>
               </button>
             ))}
           </div>
 
-          <label className="flex min-h-10 min-w-0 items-center gap-2 rounded-lg bg-white px-2.5 ring-1 ring-brand-200 focus-within:ring-2 focus-within:ring-brand-600">
-            <SearchIcon className="size-4 shrink-0 text-brand-700/70" />
+          <label className="flex min-h-10 min-w-0 items-center gap-2 rounded-lg bg-white px-2.5 ring-1 ring-slate-300 focus-within:ring-2 focus-within:ring-brand-600">
+            <SearchIcon className="size-4 shrink-0 text-slate-400" />
             <span className="sr-only">Buscar lançamento</span>
             <input
               type="search"
@@ -273,7 +295,7 @@ export function EntryList({
             />
           </label>
 
-          <div role="radiogroup" aria-label="Agrupar por" className="flex shrink-0 rounded-lg bg-brand-100/70 p-0.5 text-sm">
+          <div role="radiogroup" aria-label="Agrupar por" className="flex shrink-0 rounded-lg bg-slate-100 p-0.5 text-sm">
             {(
               [
                 ['group', 'Grupo'],
@@ -287,7 +309,7 @@ export function EntryList({
                 aria-label={`Agrupar por ${label.toLowerCase()}`}
                 onClick={() => setGroupBy(value)}
                 className={`min-h-9 rounded-md px-2.5 font-medium whitespace-nowrap transition-colors ${
-                  groupBy === value ? 'bg-white text-brand-800 shadow-sm' : 'text-brand-800/75 hover:text-brand-800'
+                  groupBy === value ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-700 hover:bg-white hover:text-slate-900'
                 }`}
               >
                 {label}
@@ -405,19 +427,23 @@ function SectionBlock({
   return (
     <section aria-labelledby={headingId} className="-mt-px">
       {/* Celular: nome e resumo à esquerda, total e "Pagar todos" empilhados à direita. Desktop: o total cai na coluna Valor e o "Pagar todos" na de Ações. */}
-      <div className={`flex items-start gap-3 border-y border-brand-100 bg-brand-50/70 py-2.5 pr-3 pl-4 md:items-center md:gap-0 md:py-2 md:pr-0 md:pl-5 ${columns}`}>
+      <div
+        className={`flex items-start gap-3 border-y border-black/10 py-2.5 text-white ${section.tone === 'danger' ? 'bg-red-700' : 'bg-brand-700'} pr-3 pl-4 md:items-center md:gap-0 md:py-2 md:pr-0 md:pl-5 ${columns}`}
+      >
         <div className="min-w-0 flex-1 md:col-span-3 md:flex md:items-baseline md:gap-2 md:pr-4">
-          <h2
-            id={headingId}
-            className={`flex items-center gap-2 text-[15px] leading-snug font-semibold md:min-w-0 ${section.tone === 'danger' ? 'text-red-700' : 'text-slate-900'}`}
-          >
-            {group && group.kind !== 'Income' && <GroupDot groupId={group.id} />}
+          <h2 id={headingId} className={`flex items-center gap-2 text-[15px] leading-snug font-semibold md:min-w-0 text-white`}>
+            {group && group.kind !== 'Income' && (
+              // Contorno branco: a cor do grupo não some no fundo verde.
+              <span className="inline-flex rounded-full ring-2 ring-white/80">
+                <GroupDot groupId={group.id} />
+              </span>
+            )}
             <span className="min-w-0 break-words md:truncate">{section.title}</span>
           </h2>
-          <p className="mt-0.5 shrink-0 text-xs text-slate-500 md:mt-0">
+          <p className="mt-0.5 shrink-0 text-xs text-white/80 md:mt-0">
             {items.length === 1 ? '1 lançamento' : `${items.length} lançamentos`}
             {group && all.length > 0 && (
-              <span className={open === 0 ? 'text-emerald-700' : ''}>
+              <span className={open === 0 ? 'font-semibold text-white' : ''}>
                 {' · '}
                 {open === 0 ? (
                   <span className="inline-flex items-center gap-0.5">
@@ -431,7 +457,7 @@ function SectionBlock({
           </p>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1.5 md:contents">
-          <span className="text-right font-semibold whitespace-nowrap text-slate-900 tabular-nums md:pr-4">{formatCurrency(sum(group ? all : items))}</span>
+          <span className="text-right font-semibold whitespace-nowrap text-white tabular-nums md:pr-4">{formatCurrency(sum(group ? all : items))}</span>
           {!readOnly && group && openItems.length > 1 && (
             <button
               onClick={async () => {
@@ -440,7 +466,7 @@ function SectionBlock({
                 setPayingAll(false)
               }}
               disabled={payingAll}
-              className="min-h-8 rounded-lg bg-white px-2.5 text-xs font-semibold whitespace-nowrap text-emerald-800 ring-1 ring-emerald-200 transition-colors hover:bg-emerald-50 disabled:opacity-60 md:justify-self-center"
+              className="min-h-8 rounded-lg bg-white px-2.5 text-xs font-semibold whitespace-nowrap text-brand-800 shadow-sm transition-colors hover:bg-brand-50 disabled:opacity-60 md:justify-self-center"
             >
               {payingAll ? (isIncome ? 'Recebendo…' : 'Pagando…') : isIncome ? 'Receber todos' : 'Pagar todos'}
             </button>
