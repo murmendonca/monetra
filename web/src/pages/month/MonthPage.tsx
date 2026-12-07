@@ -26,7 +26,8 @@ import type { InstallmentPlan, Recurrence } from '@/models/templates'
 import { useCategories, useCategoryActions } from '@/hooks/useCategories'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { currentMonth, monthLabel } from '@/lib/format'
-import { likelyDuplicates, monthItems } from '@/lib/duplicates'
+import { likelyDuplicates, monthItems, type DuplicateOf } from '@/lib/duplicates'
+import { useDuplicateDismissalActions, useDuplicateDismissals } from '@/hooks/useDuplicateDismissals'
 import type { Entry, EntryInput, FollowingCopy, Group, MonthDetail, MonthSummary } from '@/models/month'
 
 /** Exclusão que precisa perguntar "só este mês ou este e os próximos". */
@@ -132,6 +133,8 @@ function OpenedMonth({ detail, groups, canEdit, actions }: { detail: MonthDetail
   const templates = useTemplateActions(active.id)
   const groupActions = useGroupActions(active.id)
   const { data: categories = [] } = useCategories(active.id)
+  const { data: dismissals = [] } = useDuplicateDismissals(active.id)
+  const dismissalActions = useDuplicateDismissalActions(active.id)
   const categoryActions = useCategoryActions(active.id)
   const [editor, setEditor] = useState<EditorState>(null)
   const toast = useToast()
@@ -150,7 +153,9 @@ function OpenedMonth({ detail, groups, canEdit, actions }: { detail: MonthDetail
   const plans = useInstallmentPlans(active.id)
   // Avulso aberto para edição: as cópias dele nos meses seguintes, para perguntar se o novo valor vale para elas.
   const editingStandalone =
-    canEdit && detail.closedAt === null && editor?.mode === 'edit' && !editor.entry.recurrenceId && !editor.entry.installmentPlanId && editor.entry.cardId === null ? editor.entry.id : null
+    canEdit && detail.closedAt === null && editor?.mode === 'edit' && !editor.entry.recurrenceId && !editor.entry.installmentPlanId && editor.entry.cardId === null
+      ? editor.entry.id
+      : null
   const followingCopies = useFollowingCopies(active.id, editingStandalone)
   const endMutation = ending?.kind === 'plan' ? templates.endPlan : templates.endRecurrence
   // Muda a cada "Salvar e adicionar outro" para o formulário voltar limpo.
@@ -185,19 +190,25 @@ function OpenedMonth({ detail, groups, canEdit, actions }: { detail: MonthDetail
       case 'plan':
         return templates.createPlan.mutate({ ...submission.input, firstInstallmentNumber: 1, firstYear: detail.year, firstMonth: detail.month }, done)
       case 'purchase':
-        return actions.addPurchase.mutate({ entryId: submission.billId, input: submission.input }, {
-          onSuccess: () => {
-            done.onSuccess()
-            if (submission.input.replacesEntryId) toast({ message: `"${submission.input.description}" agora está na fatura, e o lançamento avulso saiu` })
+        return actions.addPurchase.mutate(
+          { entryId: submission.billId, input: submission.input },
+          {
+            onSuccess: () => {
+              done.onSuccess()
+              if (submission.input.replacesEntryId) toast({ message: `"${submission.input.description}" agora está na fatura, e o lançamento avulso saiu` })
+            },
           },
-        })
+        )
       case 'update-existing':
-        return actions.updateEntry.mutate({ entryId: submission.entryId, input: submission.input }, {
-          onSuccess: () => {
-            setEditor(null)
-            toast({ message: `"${submission.input.description}" atualizado, sem lançar outro` })
+        return actions.updateEntry.mutate(
+          { entryId: submission.entryId, input: submission.input },
+          {
+            onSuccess: () => {
+              setEditor(null)
+              toast({ message: `"${submission.input.description}" atualizado, sem lançar outro` })
+            },
           },
-        })
+        )
     }
   }
 
@@ -321,7 +332,19 @@ function OpenedMonth({ detail, groups, canEdit, actions }: { detail: MonthDetail
 
   // Lançamentos e compras das faturas do mês: base do aviso de possível repetição (no formulário e na lista).
   const items = monthItems(entries, (id) => groups.find((g) => g.id === id)?.name ?? 'Sem grupo')
-  const duplicates = likelyDuplicates(items)
+  const duplicates = likelyDuplicates(items, new Set(dismissals.map((d) => d.key)))
+
+  /** "Não é repetido": a etiqueta some dos dois lançamentos, neste e nos próximos meses. */
+  function dismissDuplicate(entry: Entry, duplicate: DuplicateOf) {
+    dismissalActions.dismiss.mutate(duplicate.key, {
+      onSuccess: (saved) =>
+        toast({
+          message: `"${entry.description}" não é mais marcado como repetido`,
+          action: { label: 'Desfazer', onClick: () => dismissalActions.undo.mutate(saved.id) },
+        }),
+      onError: (err) => toast({ message: `Não deu para marcar: ${err.message}` }),
+    })
+  }
 
   const actionError = actions.setPaid.error ?? actions.deleteEntry.error ?? actions.setClosed.error
 
@@ -374,6 +397,7 @@ function OpenedMonth({ detail, groups, canEdit, actions }: { detail: MonthDetail
                 }
           }
           duplicates={duplicates}
+          onDismissDuplicate={readOnly ? undefined : dismissDuplicate}
           onDelete={handleDelete}
           onHistory={setHistory}
           onAdd={openCreate}

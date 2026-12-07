@@ -23,6 +23,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Card> Cards => Set<Card>();
     public DbSet<CardPurchase> CardPurchases => Set<CardPurchase>();
     public DbSet<PushSubscription> PushSubscriptions => Set<PushSubscription>();
+    public DbSet<DuplicateDismissal> DuplicateDismissals => Set<DuplicateDismissal>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

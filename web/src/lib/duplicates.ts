@@ -74,36 +74,45 @@ const order: Record<MatchReason, number> = { name: 0, similar: 1, amount: 2 }
  * O que já existe no mês parecido com `candidate` (mesmo tipo: despesa com despesa, entrada com entrada).
  * `except`: chaves que não contam (o próprio lançamento em edição, a fatura onde a compra vai entrar).
  */
-export function findSimilar(
-  items: MonthItem[],
-  candidate: { kind: EntryKind; description: string; amount: number | null },
-  except: string[] = [],
-): Match[] {
+export function findSimilar(items: MonthItem[], candidate: { kind: EntryKind; description: string; amount: number | null }, except: string[] = []): Match[] {
   const name = normalizeName(candidate.description)
   const matches: Match[] = []
   for (const item of items) {
     if (except.includes(item.key) || item.kind !== candidate.kind) continue
-    const reason =
-      nameReason(name, normalizeName(item.description)) ??
-      (candidate.amount !== null && candidate.amount > 0 && item.amount === candidate.amount ? 'amount' : null)
+    const reason = nameReason(name, normalizeName(item.description)) ?? (candidate.amount !== null && candidate.amount > 0 && item.amount === candidate.amount ? 'amount' : null)
     if (reason) matches.push({ item, reason })
   }
   return matches.sort((a, b) => order[a.reason] - order[b.reason])
 }
 
+/** Chave do par de nomes ("não é repetido" vale para o par, em qualquer mês): nomes normalizados, em ordem. */
+export function pairKey(a: string, b: string) {
+  return [normalizeName(a), normalizeName(b)].sort().join('|')
+}
+
+/** O outro lançamento que parece repetir este: onde está ("Netflix · Fatura Nubank") e a chave do par. */
+export interface DuplicateOf {
+  label: string
+  key: string
+}
+
 /**
  * Lançamentos da lista que provavelmente se repetem no mês: mesmo nome, ou nome parecido com o mesmo valor
- * (só o valor igual não basta aqui, porque contas diferentes de R$ 100 são comuns). Devolve entryId → onde está o outro.
+ * (só o valor igual não basta aqui, porque contas diferentes de R$ 100 são comuns). Pares marcados como
+ * "não é repetido" (`dismissed`) ficam de fora. Devolve entryId → o outro.
  */
-export function likelyDuplicates(items: MonthItem[]): Map<number, string> {
-  const result = new Map<number, string>()
+export function likelyDuplicates(items: MonthItem[], dismissed: ReadonlySet<string> = new Set()): Map<number, DuplicateOf> {
+  const result = new Map<number, DuplicateOf>()
   for (const item of items) {
     if (item.purchase) continue
     // Uma fatura não conta como repetida das próprias compras.
     const other = findSimilar(items, item, [item.key]).find(
-      (m) => m.item.entry.id !== item.entry.id && (m.reason === 'name' || (m.reason === 'similar' && m.item.amount === item.amount)),
+      (m) =>
+        m.item.entry.id !== item.entry.id &&
+        (m.reason === 'name' || (m.reason === 'similar' && m.item.amount === item.amount)) &&
+        !dismissed.has(pairKey(item.description, m.item.description)),
     )
-    if (other) result.set(item.entry.id, `${other.item.description} · ${other.item.where}`)
+    if (other) result.set(item.entry.id, { label: `${other.item.description} · ${other.item.where}`, key: pairKey(item.description, other.item.description) })
   }
   return result
 }

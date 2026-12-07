@@ -4,6 +4,7 @@ import { CheckIcon, PencilIcon, PlusIcon, ReceiptIcon, SearchIcon, HistoryIcon, 
 import { daysBetween, formatCurrency, formatDayMonth, todayIso } from '@/lib/format'
 import { GroupDot } from '@/components/ui/GroupDot'
 import type { Category, Entry, Group } from '@/models/month'
+import type { DuplicateOf } from '@/lib/duplicates'
 
 type Filter = 'all' | 'open' | 'overdue' | 'paid'
 type GroupBy = 'group' | 'due'
@@ -23,8 +24,10 @@ interface EntryListProps {
   /** "Mudar de grupo": outro grupo ou a fatura de um cartão. */
   onMove?: (entry: Entry) => void
   onAdd: (groupId?: number) => void
-  /** Possíveis repetidos no mês: entryId → o outro ("Netflix · Fatura Nubank"). */
-  duplicates?: Map<number, string>
+  /** Possíveis repetidos no mês: entryId → o outro ("Netflix · Fatura Nubank") e a chave do par. */
+  duplicates?: Map<number, DuplicateOf>
+  /** "Não é repetido": deixa de marcar o par. */
+  onDismissDuplicate?: (entry: Entry, duplicate: DuplicateOf) => void
 }
 
 interface Section {
@@ -148,6 +151,7 @@ export function EntryList({
   onMove,
   onAdd,
   duplicates,
+  onDismissDuplicate,
 }: EntryListProps) {
   const [filter, setFilter] = useState<Filter>('all')
   const [groupBy, setGroupByState] = useState<GroupBy>(readGroupBy)
@@ -362,6 +366,7 @@ export function EntryList({
             onMove={onMove}
             onAdd={onAdd}
             duplicates={duplicates}
+            onDismissDuplicate={onDismissDuplicate}
           />
         ))}
       </div>
@@ -397,6 +402,7 @@ function SectionBlock({
   onMove,
   onAdd,
   duplicates,
+  onDismissDuplicate,
 }: {
   section: Section
   showGroup: boolean
@@ -413,7 +419,8 @@ function SectionBlock({
   onHistory: (entry: Entry) => void
   onMove?: (entry: Entry) => void
   onAdd: (groupId?: number) => void
-  duplicates?: Map<number, string>
+  duplicates?: Map<number, DuplicateOf>
+  onDismissDuplicate?: (entry: Entry, duplicate: DuplicateOf) => void
 }) {
   const { group, all, items } = section
   const [payingAll, setPayingAll] = useState(false)
@@ -491,6 +498,7 @@ function SectionBlock({
               onDelete={onDelete}
               onHistory={onHistory}
               onMove={onMove}
+              onDismissDuplicate={onDismissDuplicate}
             />
           ))}
         </ul>
@@ -522,13 +530,14 @@ function EntryRow({
   onDelete,
   onHistory,
   onMove,
+  onDismissDuplicate,
 }: {
   entry: Entry
   groupName: string | null
   groupDot: boolean
   categoryName: string | null
   /** Outro lançamento do mês que parece ser o mesmo. */
-  duplicateOf: string | null
+  duplicateOf: DuplicateOf | null
   today: string
   readOnly: boolean
   busy: boolean
@@ -537,6 +546,7 @@ function EntryRow({
   onDelete: (entry: Entry) => void
   onHistory: (entry: Entry) => void
   onMove?: (entry: Entry) => void
+  onDismissDuplicate?: (entry: Entry, duplicate: DuplicateOf) => void
 }) {
   const isPaid = entry.status === 'Paid'
   const isIncome = entry.kind === 'Income'
@@ -547,6 +557,7 @@ function EntryRow({
       : readOnly
         ? []
         : [{ label: 'Editar', icon: PencilIcon, onSelect: () => onEdit(entry) }, ...(onMove ? [{ label: 'Mudar de grupo', icon: MoveIcon, onSelect: () => onMove(entry) }] : [])]),
+    ...(duplicateOf && onDismissDuplicate && !readOnly ? [{ label: 'Não é repetido', icon: CheckIcon, onSelect: () => onDismissDuplicate(entry, duplicateOf) }] : []),
     { label: 'Histórico', icon: HistoryIcon, onSelect: () => onHistory(entry) },
     ...(readOnly ? [] : [{ label: entry.cardId !== null ? 'Excluir fatura' : 'Excluir', icon: TrashIcon, tone: 'danger' as const, onSelect: () => onDelete(entry) }]),
   ]
@@ -599,10 +610,10 @@ function EntryRow({
               {duplicateOf && (
                 <span
                   className="tag shrink-0 rounded bg-amber-50 px-1.5 text-xs leading-5 font-semibold text-amber-800 ring-1 ring-amber-200"
-                  title={`Parece repetido. Também no mês: ${duplicateOf}`}
+                  title={`Parece repetido. Também no mês: ${duplicateOf.label}. Se não for, use "Não é repetido" no menu ⋯.`}
                 >
                   repetido?
-                  <span className="sr-only">. Também no mês: {duplicateOf}</span>
+                  <span className="sr-only">. Também no mês: {duplicateOf.label}</span>
                 </span>
               )}
               {categoryName && <span className="tag shrink-0 rounded bg-teal-50 px-1.5 text-xs leading-5 font-semibold text-teal-800">{categoryName}</span>}
