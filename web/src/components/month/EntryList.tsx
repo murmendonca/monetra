@@ -1,4 +1,4 @@
-import { useRef, useState, type MouseEvent, type PointerEvent } from 'react'
+import { useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import { ActionMenu, type MenuAction } from '@/components/ui/ActionMenu'
 import { CheckIcon, PencilIcon, PlusIcon, ReceiptIcon, SearchIcon, HistoryIcon, TrashIcon, MoveIcon } from '@/components/ui/icons'
 import { daysBetween, formatCurrency, formatDayMonth, todayIso } from '@/lib/format'
@@ -113,11 +113,52 @@ function context(entry: Entry, groupName: string | null) {
 // Colunas do desktop: descrição | vencimento | situação | valor | ações. Cabeçalho e linhas usam a mesma grade; os dados ocupam as 4 primeiras via subgrid.
 const columns = 'md:grid md:grid-cols-[minmax(0,1fr)_5rem_7.5rem_7.5rem_9.5rem] md:items-center'
 
-export function EntryList({ groups, categories, entries, readOnly, busyEntryId, onTogglePaid, onPayAll, onEdit, onDelete, onHistory, onMove, onAdd, duplicates }: EntryListProps) {
+export function EntryList({
+  groups,
+  categories,
+  entries: monthEntries,
+  readOnly,
+  busyEntryId,
+  onTogglePaid,
+  onPayAll,
+  onEdit,
+  onDelete,
+  onHistory,
+  onMove,
+  onAdd,
+  duplicates,
+}: EntryListProps) {
   const [filter, setFilter] = useState<Filter>('all')
   const [groupBy, setGroupByState] = useState<GroupBy>(readGroupBy)
   const [query, setQuery] = useState('')
+  const [tab, setTab] = useState<number | null>(null)
+  const tabsRef = useRef<HTMLDivElement>(null)
   const today = todayIso()
+
+  // Abas: "Tudo" e cada grupo que tem lançamento no mês (ou ainda está ativo, para dar onde lançar).
+  const tabGroups = groups.filter((g) => g.active || monthEntries.some((e) => e.groupId === g.id))
+  const activeGroup = tabGroups.find((g) => g.id === tab) ?? null
+  const entries = activeGroup ? monthEntries.filter((e) => e.groupId === activeGroup.id) : monthEntries
+  const tabs: { id: number | null; label: string; group?: Group; count: number }[] = [
+    { id: null, label: 'Tudo', count: monthEntries.length },
+    ...tabGroups.map((g) => ({ id: g.id, label: g.name, group: g, count: monthEntries.filter((e) => e.groupId === g.id).length })),
+  ]
+
+  function selectTab(id: number | null) {
+    setTab(id)
+    tabsRef.current?.querySelector<HTMLElement>(`[data-tab="${id ?? 'all'}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
+  }
+
+  // Setas trocam de aba, como em qualquer lista de abas.
+  function handleTabKey(e: KeyboardEvent<HTMLDivElement>) {
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+    const index = tabs.findIndex((t) => t.id === (activeGroup?.id ?? null))
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : step ? (index + step + tabs.length) % tabs.length : -1
+    if (next < 0) return
+    e.preventDefault()
+    selectTab(tabs[next].id)
+    tabsRef.current?.querySelector<HTMLElement>(`[data-tab="${tabs[next].id ?? 'all'}"]`)?.focus()
+  }
 
   function setGroupBy(value: GroupBy) {
     setGroupByState(value)
@@ -133,8 +174,7 @@ export function EntryList({ groups, categories, entries, readOnly, busyEntryId, 
 
   let sections: Section[]
   if (groupBy === 'group') {
-    sections = groups
-      .filter((g) => g.active || entries.some((e) => e.groupId === g.id))
+    sections = (activeGroup ? [activeGroup] : tabGroups)
       .map((group) => {
         const all = entries.filter((e) => e.groupId === group.id)
         return { key: `g${group.id}`, title: group.name, group, all, items: all.filter(matches).sort(byDue) }
@@ -161,39 +201,79 @@ export function EntryList({ groups, categories, entries, readOnly, busyEntryId, 
 
   return (
     <div className="overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-slate-200">
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white p-2.5 sm:p-3">
-        <div role="radiogroup" aria-label="Mostrar lançamentos" className="flex w-full rounded-lg bg-slate-100 p-0.5 text-sm lg:w-auto">
-          {filterOptions.map(([value, label]) => (
-            <button
-              key={value}
-              role="radio"
-              aria-checked={filter === value}
-              onClick={() => setFilter(value)}
-              className={`min-h-9 min-w-0 flex-1 whitespace-nowrap rounded-md px-1.5 font-medium transition-colors lg:flex-none lg:px-3 ${
-                filter === value ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {label}{' '}
-              <span className={`hidden tabular-nums min-[400px]:inline ${value === 'overdue' && counts.overdue > 0 ? 'text-red-600' : 'text-slate-400'}`}>{counts[value]}</span>
-            </button>
-          ))}
+      {/* Faixa verde das abas (o mesmo verde-escuro da tela de entrada). O fundo fica fora da faixa que rola: o esfumado do fim mostra o verde, não o branco. */}
+      <div className="bg-brand-800">
+        <div
+          ref={tabsRef}
+          role="tablist"
+          aria-label="Grupo"
+          onKeyDown={handleTabKey}
+          className="flex overflow-x-auto px-1.5 [mask-image:linear-gradient(to_right,#000_calc(100%-2.5rem),transparent)] [scrollbar-width:none] sm:px-2 [&::-webkit-scrollbar]:hidden"
+        >
+          {tabs.map((t) => {
+            const selected = (activeGroup?.id ?? null) === t.id
+            return (
+              <button
+                key={t.id ?? 'all'}
+                type="button"
+                role="tab"
+                data-tab={t.id ?? 'all'}
+                aria-selected={selected}
+                aria-controls="entry-list-panel"
+                tabIndex={selected ? 0 : -1}
+                onClick={() => selectTab(t.id)}
+                className={`relative flex min-h-11 shrink-0 items-center gap-2 px-3 text-sm font-medium whitespace-nowrap transition-colors after:absolute after:inset-x-2 after:bottom-0 after:h-[3px] after:rounded-t-full focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white ${
+                  selected ? 'text-white after:bg-brand-200' : 'text-brand-100/80 after:bg-transparent hover:text-white hover:after:bg-white/25'
+                }`}
+              >
+                {t.group && t.group.kind !== 'Income' && <GroupDot groupId={t.group.id} size="sm" />}
+                {t.label}
+                <span className={`rounded-full px-1.5 text-xs leading-5 tabular-nums ${selected ? 'bg-brand-200 text-brand-800' : 'bg-white/10 text-brand-100/80'}`}>
+                  {t.count}
+                </span>
+              </button>
+            )
+          })}
+          {/* Folga no fim: a última aba não fica colada na borda quando a lista rola. */}
+          <span aria-hidden="true" className="w-10 shrink-0" />
         </div>
+      </div>
 
-        <label className="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-lg px-2.5 ring-1 ring-slate-300 focus-within:ring-2 focus-within:ring-brand-600 lg:max-w-72">
-          <SearchIcon className="size-4 shrink-0 text-slate-400" />
-          <span className="sr-only">Buscar lançamento</span>
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Buscar"
-            className="min-w-0 flex-1 bg-transparent py-1.5 text-base outline-none sm:text-sm"
-          />
-        </label>
+      {/* A barra se ajusta à largura da lista (container), não da tela: no desktop a lista divide espaço com a coluna lateral. */}
+      <div className="@container border-b border-brand-100 bg-brand-50">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 p-2.5 sm:p-3 @3xl:grid-cols-[auto_minmax(0,1fr)_auto]">
+          <div role="radiogroup" aria-label="Mostrar lançamentos" className="col-span-2 flex rounded-lg bg-brand-100/70 p-0.5 text-sm @3xl:col-span-1">
+            {filterOptions.map(([value, label]) => (
+              <button
+                key={value}
+                role="radio"
+                aria-checked={filter === value}
+                onClick={() => setFilter(value)}
+                className={`min-h-9 min-w-0 flex-1 rounded-md px-1.5 font-medium whitespace-nowrap transition-colors @3xl:flex-none @3xl:px-3 ${
+                  filter === value ? 'bg-white text-brand-800 shadow-sm' : 'text-brand-800/75 hover:text-brand-800'
+                }`}
+              >
+                {label}{' '}
+                <span className={`hidden tabular-nums min-[400px]:inline ${value === 'overdue' && counts.overdue > 0 ? 'text-red-600' : 'text-brand-700/60'}`}>
+                  {counts[value]}
+                </span>
+              </button>
+            ))}
+          </div>
 
-        <div role="radiogroup" aria-label="Agrupar por" className="flex shrink-0 items-center gap-2 text-sm text-slate-500 lg:ml-auto">
-          <span className="hidden 2xl:inline">Agrupar por</span>
-          <div className="flex rounded-lg bg-slate-100 p-0.5">
+          <label className="flex min-h-10 min-w-0 items-center gap-2 rounded-lg bg-white px-2.5 ring-1 ring-brand-200 focus-within:ring-2 focus-within:ring-brand-600">
+            <SearchIcon className="size-4 shrink-0 text-brand-700/70" />
+            <span className="sr-only">Buscar lançamento</span>
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Buscar"
+              className="min-w-0 flex-1 bg-transparent py-1.5 text-base outline-none placeholder:text-slate-400 sm:text-sm"
+            />
+          </label>
+
+          <div role="radiogroup" aria-label="Agrupar por" className="flex shrink-0 rounded-lg bg-brand-100/70 p-0.5 text-sm">
             {(
               [
                 ['group', 'Grupo'],
@@ -204,9 +284,10 @@ export function EntryList({ groups, categories, entries, readOnly, busyEntryId, 
                 key={value}
                 role="radio"
                 aria-checked={groupBy === value}
+                aria-label={`Agrupar por ${label.toLowerCase()}`}
                 onClick={() => setGroupBy(value)}
-                className={`min-h-9 whitespace-nowrap rounded-md px-2.5 font-medium transition-colors ${
-                  groupBy === value ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                className={`min-h-9 rounded-md px-2.5 font-medium whitespace-nowrap transition-colors ${
+                  groupBy === value ? 'bg-white text-brand-800 shadow-sm' : 'text-brand-800/75 hover:text-brand-800'
                 }`}
               >
                 {label}
@@ -214,58 +295,61 @@ export function EntryList({ groups, categories, entries, readOnly, busyEntryId, 
             ))}
           </div>
         </div>
-
       </div>
 
-      <div className={`hidden border-b border-slate-200 py-2 pl-4 text-xs font-medium text-slate-500 md:pl-5 ${columns}`} aria-hidden="true">
-        <span>Descrição</span>
-        <span className="text-center">Vencimento</span>
-        <span className="text-center">Situação</span>
-        <span className="pr-4 text-right">Valor</span>
-        <span className="text-center">Ações</span>
+      <div id="entry-list-panel" role="tabpanel" aria-label={activeGroup?.name ?? 'Todos os grupos'}>
+        <div className={`hidden border-b border-brand-100 py-2 pl-4 text-xs font-semibold tracking-wide text-brand-800/80 uppercase md:pl-5 ${columns}`} aria-hidden="true">
+          <span>Descrição</span>
+          <span className="text-center">Vencimento</span>
+          <span className="text-center">Situação</span>
+          <span className="pr-4 text-right">Valor</span>
+          <span className="text-center">Ações</span>
+        </div>
+
+        {nothing && (
+          <p className="px-4 py-8 text-center text-sm text-slate-500">
+            {search
+              ? `Nada encontrado para "${query.trim()}".`
+              : filter === 'open'
+                ? 'Nada a pagar neste mês.'
+                : filter === 'overdue'
+                  ? 'Nenhuma conta atrasada.'
+                  : filter === 'paid'
+                    ? 'Nenhum lançamento pago ainda.'
+                    : activeGroup
+                      ? `Nenhum lançamento em ${activeGroup.name} neste mês.`
+                      : 'Nenhum lançamento neste mês.'}
+          </p>
+        )}
+
+        {sections.map((section) => (
+          <SectionBlock
+            key={section.key}
+            section={section}
+            showGroup={groupBy === 'due'}
+            groupName={groupName}
+            categoryName={categoryName}
+            today={today}
+            readOnly={readOnly}
+            busyEntryId={busyEntryId}
+            canAdd={!readOnly && groupBy === 'group' && filter === 'all' && !search}
+            onTogglePaid={onTogglePaid}
+            onPayAll={onPayAll}
+            onEdit={onEdit}
+            onDelete={onDelete}
+            onHistory={onHistory}
+            onMove={onMove}
+            onAdd={onAdd}
+            duplicates={duplicates}
+          />
+        ))}
       </div>
-
-      {nothing && (
-        <p className="px-4 py-8 text-center text-sm text-slate-500">
-          {search
-            ? `Nada encontrado para "${query.trim()}".`
-            : filter === 'open'
-              ? 'Nada a pagar neste mês.'
-              : filter === 'overdue'
-                ? 'Nenhuma conta atrasada.'
-                : filter === 'paid'
-                  ? 'Nenhum lançamento pago ainda.'
-                  : 'Nenhum lançamento neste mês.'}
-        </p>
-      )}
-
-      {sections.map((section) => (
-        <SectionBlock
-          key={section.key}
-          section={section}
-          showGroup={groupBy === 'due'}
-          groupName={groupName}
-          categoryName={categoryName}
-          today={today}
-          readOnly={readOnly}
-          busyEntryId={busyEntryId}
-          canAdd={!readOnly && groupBy === 'group' && filter === 'all' && !search}
-          onTogglePaid={onTogglePaid}
-          onPayAll={onPayAll}
-          onEdit={onEdit}
-          onDelete={onDelete}
-          onHistory={onHistory}
-          onMove={onMove}
-          onAdd={onAdd}
-          duplicates={duplicates}
-        />
-      ))}
 
       {!readOnly && (
         // No celular o botão de lançar fica fixo embaixo, ao alcance do polegar.
         <button
-          onClick={() => onAdd()}
-          aria-label="Novo lançamento"
+          onClick={() => onAdd(activeGroup?.id)}
+          aria-label={activeGroup ? `Novo lançamento em ${activeGroup.name}` : 'Novo lançamento'}
           className="fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] z-20 flex size-14 items-center justify-center rounded-2xl bg-brand-700 text-white shadow-lg shadow-brand-700/30 hover:bg-brand-800 sm:hidden"
         >
           <PlusIcon className="size-6" />
@@ -321,7 +405,7 @@ function SectionBlock({
   return (
     <section aria-labelledby={headingId} className="-mt-px">
       {/* Celular: nome e resumo à esquerda, total e "Pagar todos" empilhados à direita. Desktop: o total cai na coluna Valor e o "Pagar todos" na de Ações. */}
-      <div className={`flex items-start gap-3 border-y border-slate-200 bg-slate-50/80 py-2.5 pr-3 pl-4 md:items-center md:gap-0 md:py-2 md:pr-0 md:pl-5 ${columns}`}>
+      <div className={`flex items-start gap-3 border-y border-brand-100 bg-brand-50/70 py-2.5 pr-3 pl-4 md:items-center md:gap-0 md:py-2 md:pr-0 md:pl-5 ${columns}`}>
         <div className="min-w-0 flex-1 md:col-span-3 md:flex md:items-baseline md:gap-2 md:pr-4">
           <h2
             id={headingId}
@@ -437,10 +521,7 @@ function EntryRow({
       ? [{ label: 'Ver fatura', icon: ReceiptIcon, onSelect: () => onEdit(entry) }]
       : readOnly
         ? []
-        : [
-            { label: 'Editar', icon: PencilIcon, onSelect: () => onEdit(entry) },
-            ...(onMove ? [{ label: 'Mudar de grupo', icon: MoveIcon, onSelect: () => onMove(entry) }] : []),
-          ]),
+        : [{ label: 'Editar', icon: PencilIcon, onSelect: () => onEdit(entry) }, ...(onMove ? [{ label: 'Mudar de grupo', icon: MoveIcon, onSelect: () => onMove(entry) }] : [])]),
     { label: 'Histórico', icon: HistoryIcon, onSelect: () => onHistory(entry) },
     ...(readOnly ? [] : [{ label: entry.cardId !== null ? 'Excluir fatura' : 'Excluir', icon: TrashIcon, tone: 'danger' as const, onSelect: () => onDelete(entry) }]),
   ]
@@ -633,4 +714,3 @@ function PayButton({ entry, busy, onClick }: { entry: Entry; busy: boolean; onCl
     </button>
   )
 }
-
