@@ -15,7 +15,7 @@ public class CategoryMap : IEntityTypeConfiguration<Category>
         builder.Property(c => c.Active).IsRequired().HasDefaultValue(true);
         builder.MapAuditColumns<Category, int>();
 
-        builder.HasOne<Workspace>().WithMany().HasForeignKey(c => c.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<Workspace>().WithMany(w => w.Categories).HasForeignKey(c => c.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
 
         builder.Property<string>("NameNormalized").HasComputedColumnSql("lower(name)", stored: true);
         builder.HasIndex(nameof(Category.WorkspaceId), "NameNormalized").IsUnique();

@@ -101,6 +101,25 @@ public class InstallmentPlan : Entity<int>, IUserAudited
         SetData(description, installmentAmount, dueDay, notes);
     }
 
+    /// <summary>
+    /// Muda o total de parcelas (a primeira parcela e o mês dela não mudam, então a numeração continua a mesma).
+    /// Não pode ficar abaixo de uma parcela já paga. Desfaz um encerramento antecipado: o fim passa a ser o do total novo.
+    /// </summary>
+    public void ChangeTotal(int totalInstallments, int highestPaidInstallment)
+    {
+        if (totalInstallments is < 1 or > MaxInstallments)
+            throw new DomainException($"O número de parcelas deve estar entre 1 e {MaxInstallments}.");
+
+        if (totalInstallments < FirstInstallmentNumber)
+            throw new DomainException($"O parcelamento começa na parcela {FirstInstallmentNumber}: o total não pode ser menor que isso.");
+
+        if (totalInstallments < highestPaidInstallment)
+            throw new DomainException($"A parcela {highestPaidInstallment} já foi paga: o total não pode ser menor que {highestPaidInstallment}.");
+
+        TotalInstallments = totalInstallments;
+        EndedAfterMonth = null;
+    }
+
     /// <summary>Encerra o parcelamento: não gera parcelas depois do mês informado.</summary>
     public void EndAfter(DateOnly lastMonth)
     {
@@ -112,6 +131,19 @@ public class InstallmentPlan : Entity<int>, IUserAudited
     }
 
     public void SetCategory(Category? category) => CategoryId = Category.Resolve(category, WorkspaceId, CategoryId);
+
+    /// <summary>
+    /// Passa para outro grupo porque o grupo atual vai ser excluído. Vale também em mês fechado e já pago:
+    /// só muda onde o item aparece, não os valores.
+    /// </summary>
+    public void MoveToGroup(Group group)
+    {
+        if (group.WorkspaceId != WorkspaceId)
+            throw new DomainException("Grupo inválido para este espaço.");
+
+        Group = group;
+        GroupId = group.Id;
+    }
 
     private void SetGroup(Group group)
     {

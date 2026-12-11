@@ -304,6 +304,19 @@ public class Entry : Entity<int>, IUserAudited
         Month.EnsureOpen();
     }
 
+    /// <summary>
+    /// Passa para outro grupo porque o grupo atual vai ser excluído. Vale também em mês fechado e já pago:
+    /// só muda onde o item aparece, não os valores.
+    /// </summary>
+    public void MoveToGroup(Group group)
+    {
+        if (group.WorkspaceId != WorkspaceId)
+            throw new DomainException("Grupo inválido para este espaço.");
+
+        Group = group;
+        GroupId = group.Id;
+    }
+
     private void SetGroup(Group group, bool allowInactive = false)
     {
         if (group.WorkspaceId != WorkspaceId)

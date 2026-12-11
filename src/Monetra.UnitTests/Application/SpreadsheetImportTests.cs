@@ -39,6 +39,12 @@ public class SpreadsheetImportTests
         db.Workspaces.Add(workspace);
         await db.SaveChangesAsync();
 
+        // Espaço que já usa os blocos da planilha (os grupos padrão de espaços novos são outros).
+        db.Groups.AddRange(
+            new Group(workspace.Id, "Fixos Família", EntryKind.Expense, 100),
+            new Group(workspace.Id, "Impostos", EntryKind.Expense, 110),
+            new Group(workspace.Id, "Demais Despesas", EntryKind.Expense, 120),
+            new Group(workspace.Id, "Dinheiro", EntryKind.Expense, 130));
         db.WorkspaceMembers.Add(new WorkspaceMember(workspace.Id, Viewer, WorkspaceRole.Viewer));
         await db.SaveChangesAsync();
         return (db, workspace.Id);

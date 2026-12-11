@@ -58,7 +58,8 @@ function MonthContent({ year, month }: { year: number; month: number }) {
   const actions = useMonthActions(active.id, year, month)
 
   return (
-    <div className={`space-y-4 sm:space-y-5 ${canEdit ? 'pb-20 sm:pb-0' : ''}`}>
+    // Cada mês entra subindo de leve: trocar de mês nas setas fica perceptível sem pesar.
+    <div className={`animate-rise space-y-4 sm:space-y-5 ${canEdit ? 'pb-20 sm:pb-0' : ''}`}>
       {/* Com o mês aberto, o cabeçalho vem de OpenedMonth, que tem as ações (fechar, novo lançamento). */}
       {!view?.detail && <MonthHeader year={year} month={month} />}
 
@@ -85,16 +86,16 @@ function MonthSkeleton() {
   const block = 'animate-pulse rounded bg-slate-200/70'
   return (
     <div aria-busy="true" aria-label="Carregando o mês" className="space-y-4 sm:space-y-5">
-      <div className="grid grid-cols-2 overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-slate-200 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
         {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="space-y-2.5 p-3.5 sm:p-4">
+          <div key={i} className="space-y-2.5 rounded-xl bg-white p-3.5 ring-1 ring-slate-200/80 sm:p-4">
             <div className={`${block} h-3 w-20`} />
             <div className={`${block} h-6 w-28`} />
             <div className={`${block} h-2.5 w-16`} />
           </div>
         ))}
       </div>
-      <div className="overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-slate-200">
+      <div className="overflow-hidden rounded-xl bg-white ring-1 ring-slate-200/80">
         <div className="border-b border-slate-200 p-3">
           <div className={`${block} h-9 w-full lg:w-80`} />
         </div>
@@ -182,7 +183,8 @@ function OpenedMonth({ detail, groups, canEdit, actions }: { detail: MonthDetail
     const period = { startYear: detail.year, startMonth: detail.month }
     switch (submission.type) {
       case 'entry':
-        if (editor?.mode === 'edit' && submission.scope === 'following') return saveFollowing(editor.entry, submission.input, done.onSuccess)
+        if (editor?.mode === 'edit' && submission.scope === 'following') return saveFollowing(editor.entry, submission.input, done.onSuccess, submission.planTotal)
+        if (editor?.mode === 'edit' && submission.planTotal) return saveWithPlanTotal(editor.entry, submission.input, submission.planTotal, done.onSuccess)
         if (editor?.mode === 'edit') return actions.updateEntry.mutate({ entryId: editor.entry.id, input: submission.input }, done)
         return actions.createEntry.mutate({ monthId: detail.id, input: { ...submission.input, paid: submission.paid } }, done)
       case 'recurrence':
@@ -216,13 +218,39 @@ function OpenedMonth({ detail, groups, canEdit, actions }: { detail: MonthDetail
    * "Este e os próximos": salva este mês (mesmo se já pago) e depois o fixo/parcelamento, que atualiza
    * os meses seguintes ainda não pagos e vale para os que forem abertos depois.
    */
-  async function saveFollowing(entry: Entry, input: EntryInput, onDone: () => void) {
+  async function saveFollowing(entry: Entry, input: EntryInput, onDone: () => void, totalInstallments?: number) {
     const from = { applyToPendingEntries: true, fromYear: detail.year, fromMonth: detail.month }
     const common = { groupId: input.groupId, description: input.description, dueDay: input.dueDay, notes: input.notes, categoryId: input.categoryId }
     try {
       await actions.updateEntry.mutateAsync({ entryId: entry.id, input })
       if (entry.recurrenceId) await templates.updateRecurrence.mutateAsync({ id: entry.recurrenceId, data: { ...common, amount: input.amount, ...from } })
-      else if (entry.installmentPlanId) await templates.updatePlan.mutateAsync({ id: entry.installmentPlanId, data: { ...common, installmentAmount: input.amount, ...from } })
+      else if (entry.installmentPlanId)
+        await templates.updatePlan.mutateAsync({ id: entry.installmentPlanId, data: { ...common, installmentAmount: input.amount, totalInstallments, ...from } })
+      onDone()
+    } catch {
+      // O erro aparece no formulário pelo estado da mutation que falhou.
+    }
+  }
+
+  /** "Só este mês" com o total de parcelas mudado: salva este mês e muda só o total do parcelamento (o resto dele fica como está). */
+  async function saveWithPlanTotal(entry: Entry, input: EntryInput, totalInstallments: number, onDone: () => void) {
+    const plan = plans.data?.find((p) => p.id === entry.installmentPlanId)
+    if (!plan) return
+    try {
+      await actions.updateEntry.mutateAsync({ entryId: entry.id, input })
+      await templates.updatePlan.mutateAsync({
+        id: plan.id,
+        data: {
+          groupId: plan.groupId,
+          description: plan.description,
+          installmentAmount: plan.installmentAmount,
+          dueDay: plan.dueDay,
+          notes: plan.notes,
+          categoryId: plan.categoryId,
+          applyToPendingEntries: false,
+          totalInstallments,
+        },
+      })
       onDone()
     } catch {
       // O erro aparece no formulário pelo estado da mutation que falhou.

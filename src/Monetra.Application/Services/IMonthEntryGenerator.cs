@@ -25,4 +25,11 @@ public interface IMonthEntryGenerator
 
     /// <summary>Parcelas pendentes (não pagas) em meses abertos a partir de <paramref name="from"/>.</summary>
     Task<IReadOnlyList<Entry>> PendingEntriesAsync(InstallmentPlan plan, DateOnly from, CancellationToken ct = default);
+
+    /// <summary>
+    /// Deixa os meses abertos de acordo com o fim atual do parcelamento (total mudou ou foi encerrado antes):
+    /// lança as parcelas que faltam e tira as que passaram do fim e ainda não foram pagas. Compras de cartão saem
+    /// da fatura aqui; os lançamentos a excluir são devolvidos para quem chama remover.
+    /// </summary>
+    Task<IReadOnlyList<Entry>> FitToPlanEndAsync(InstallmentPlan plan, Guid userId, CancellationToken ct = default);
 }

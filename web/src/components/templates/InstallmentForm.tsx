@@ -35,7 +35,12 @@ interface Props {
 export function InstallmentForm({ groups, categories, plan, formId, error, onSubmit }: Props) {
   const now = currentMonth()
   const activeGroups = groups.filter((g) => g.active || g.id === plan?.groupId)
-  const [groupId, setGroupId] = useState(plan?.groupId ?? activeGroups.find((g) => g.name === 'Demais Despesas')?.id ?? activeGroups[0]?.id ?? 0)
+  const [groupId, setGroupId] = useState(
+    plan?.groupId ??
+      activeGroups.find((g) => g.kind === 'Expense' && ['Lançamentos variáveis', 'Demais Despesas'].includes(g.name))?.id ??
+      activeGroups.find((g) => g.kind === 'Expense')?.id ??
+      0,
+  )
   const [description, setDescription] = useState(plan?.description ?? '')
   const [amount, setAmount] = useState(plan ? formatAmountInput(plan.installmentAmount) : '')
   const [total, setTotal] = useState(plan?.totalInstallments.toString() ?? '')
@@ -55,7 +60,9 @@ export function InstallmentForm({ groups, categories, plan, formId, error, onSub
     e.preventDefault()
     const firstMonth = fromMonthInput(first)
     if (parsedAmount === null) return setLocalError('Informe um valor válido, por exemplo 1.234,56.')
-    if (!plan && (!Number.isInteger(totalNumber) || totalNumber < 1)) return setLocalError('Informe o total de parcelas.')
+    if (!Number.isInteger(totalNumber) || totalNumber < 1 || totalNumber > 480) return setLocalError('Informe o total de parcelas, de 1 a 480.')
+    if (plan && totalNumber < plan.firstInstallmentNumber)
+      return setLocalError(`O parcelamento começa na parcela ${plan.firstInstallmentNumber}: o total não pode ser menor que isso.`)
     if (!firstMonth) return setLocalError('Informe o mês da primeira parcela.')
     setLocalError(null)
     onSubmit({
@@ -119,6 +126,24 @@ export function InstallmentForm({ groups, categories, plan, formId, error, onSub
             </p>
           )}
         </>
+      )}
+      {plan && (
+        <TextField
+          label="Total de parcelas"
+          type="text"
+          inputMode="numeric"
+          pattern="[0-9]*"
+          required
+          value={total}
+          onChange={(e) => setTotal(onlyDigits(e.target.value))}
+          hint={
+            totalNumber > plan.totalInstallments
+              ? `Entram as parcelas ${plan.totalInstallments + 1} a ${totalNumber} nos meses seguintes.`
+              : totalNumber > 0 && totalNumber < plan.totalInstallments
+                ? `As parcelas depois da ${totalNumber} saem dos meses em aberto. Não dá para ficar abaixo de uma já paga.`
+                : 'Aumentar lança as parcelas que faltam; diminuir tira as do fim.'
+          }
+        />
       )}
       <TextField label="Observação" maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="opcional" />
       {plan && (

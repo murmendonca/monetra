@@ -46,6 +46,26 @@ public class MonthEntryGenerator(
         return months.SelectMany(m => m.Entries).Where(e => e.InstallmentPlanId == plan.Id && !e.IsPaid).ToList();
     }
 
+    public async Task<IReadOnlyList<Entry>> FitToPlanEndAsync(InstallmentPlan plan, Guid userId, CancellationToken ct = default)
+    {
+        var toRemove = new List<Entry>();
+        foreach (var month in await monthRepository.ListOpenFromAsync(plan.WorkspaceId, plan.FirstMonth, ct))
+        {
+            if (month.Reference <= plan.LastMonth)
+            {
+                month.ApplyInstallment(plan, userId);
+                continue;
+            }
+
+            toRemove.AddRange(month.Entries.Where(e => e.InstallmentPlanId == plan.Id && !e.IsPaid));
+            foreach (var bill in month.Entries.Where(e => e.IsCardBill && !e.IsPaid))
+                foreach (var purchase in bill.Purchases.Where(p => p.InstallmentPlanId == plan.Id).ToList())
+                    bill.RemovePurchase(purchase, userId);
+        }
+
+        return toRemove;
+    }
+
     public async Task<int> ApplyToOpenMonthsAsync(Card card, DateOnly from, Guid userId, CancellationToken ct = default)
     {
         var months = await monthRepository.ListOpenFromAsync(card.WorkspaceId, from, ct);

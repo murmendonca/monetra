@@ -25,7 +25,7 @@ public class DeleteEntryFollowingTests
         db.Workspaces.Add(workspace);
         await db.SaveChangesAsync();
 
-        var group = await db.Groups.FirstAsync(g => g.WorkspaceId == workspace.Id && g.Name == "Demais Despesas");
+        var group = await db.Groups.FirstAsync(g => g.WorkspaceId == workspace.Id && g.Name == "Lançamentos variáveis");
         Month[] months = [new(workspace.Id, 2026, 10), new(workspace.Id, 2026, 11), new(workspace.Id, 2026, 12), new(workspace.Id, 2027, 1), new(workspace.Id, 2027, 2)];
         db.Months.AddRange(months);
         await db.SaveChangesAsync();

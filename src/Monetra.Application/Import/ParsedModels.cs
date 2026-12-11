@@ -1,6 +1,6 @@
 namespace Monetra.Application.Import;
 
-/// <summary>Grupo de destino (mesmos nomes dos grupos padrão do Monetra).</summary>
+/// <summary>Grupo de destino: os blocos da planilha. Os que faltarem no espaço são criados na importação.</summary>
 public enum TargetGroup
 {
     Income,

@@ -31,6 +31,11 @@ public class GroupController(IMediator mediator) : BaseController
         return HandleResult(await mediator.Send(command, ct));
     }
 
+    /// <summary>Exclui o grupo; o que estiver nele vai para o grupo informado em moveToGroupId.</summary>
+    [HttpDelete("{groupId:int}")]
+    public async Task<IActionResult> DeleteAsync([FromRoute] int workspaceId, [FromRoute] int groupId, [FromQuery] int? moveToGroupId, CancellationToken ct)
+        => HandleNoContent(await mediator.Send(new DeleteGroupCommand { WorkspaceId = workspaceId, GroupId = groupId, MoveToGroupId = moveToGroupId }, ct));
+
     /// <summary>Define a ordem de todos os grupos do espaço.</summary>
     [HttpPut("order")]
     public async Task<IActionResult> ReorderAsync([FromRoute] int workspaceId, [FromBody] ReorderGroupsCommand command, CancellationToken ct)

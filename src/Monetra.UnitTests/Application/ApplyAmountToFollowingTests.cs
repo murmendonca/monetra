@@ -34,8 +34,8 @@ public class ApplyAmountToFollowingTests
         db.Workspaces.Add(workspace);
         await db.SaveChangesAsync();
 
-        var group = await db.Groups.FirstAsync(g => g.WorkspaceId == workspace.Id && g.Name == "Demais Despesas");
-        var other = await db.Groups.FirstAsync(g => g.WorkspaceId == workspace.Id && g.Name == "Impostos");
+        var group = await db.Groups.FirstAsync(g => g.WorkspaceId == workspace.Id && g.Name == "Lançamentos variáveis");
+        var other = await db.Groups.FirstAsync(g => g.WorkspaceId == workspace.Id && g.Name == "Alimentação");
 
         var october = new Month(workspace.Id, 2026, 10);
         october.AddEntry(group, "Internet", 100m, 10, null, Owner);

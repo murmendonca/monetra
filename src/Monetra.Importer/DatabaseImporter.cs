@@ -47,7 +47,16 @@ public class DatabaseImporter(AppDbContext db)
         var month = SpreadsheetMonthBuilder.Build(parsed, workspace.Id, target =>
         {
             var name = TargetGroupNames.For(target);
-            return groups.FirstOrDefault(g => g.Name == name) ?? throw new InvalidOperationException($"Grupo \"{name}\" não existe no espaço.");
+            var group = groups.FirstOrDefault(g => g.Name == name);
+            if (group is null)
+            {
+                group = new Group(workspace.Id, name, target == TargetGroup.Income ? EntryKind.Income : EntryKind.Expense,
+                    groups.Count == 0 ? 0 : groups.Max(g => g.SortOrder) + 10);
+                groups.Add(group);
+                db.Groups.Add(group);
+            }
+
+            return group;
         }, userId);
 
         db.Months.Add(month);

@@ -11,6 +11,9 @@ public interface IEntryRepository : IBaseRepository<Entry, int>
 
     Task<int> CountPaidInstallmentsAsync(int planId, CancellationToken ct = default);
 
+    /// <summary>Número da maior parcela já paga do parcelamento (lançamento pago ou compra em fatura paga); 0 se nenhuma.</summary>
+    Task<int> HighestPaidInstallmentAsync(int planId, CancellationToken ct = default);
+
     /// <summary>Lançamentos dos meses entre as duas referências (inclusive), achatados para os gráficos.</summary>
     /// <summary>Despesas sem parcelamento cadastrado cuja observação diz "parcela n/total".</summary>
     Task<IReadOnlyList<InstallmentNoteFact>> ListInstallmentNotesAsync(int workspaceId, CancellationToken ct = default);

@@ -2,6 +2,7 @@ using MediatR;
 using Monetra.Application.Services;
 using Monetra.Domain.Contracts;
 using Monetra.Domain.Contracts.Repositories;
+using Monetra.Domain.Contracts.Services;
 using Monetra.Domain.Enums;
 using Monetra.Domain.Models;
 using Monetra.Domain.Shared;
@@ -13,6 +14,7 @@ public class EndInstallmentPlanCommandHandler(
     IInstallmentPlanRepository planRepository,
     IEntryRepository entryRepository,
     IMonthEntryGenerator entryGenerator,
+    ICurrentUserService currentUser,
     IUnitOfWork unitOfWork)
     : IRequestHandler<EndInstallmentPlanCommand, Result<bool>>
 {
@@ -29,7 +31,7 @@ public class EndInstallmentPlanCommandHandler(
         var lastMonth = MonthMath.FirstDay(command.LastYear, command.LastMonth);
         plan.EndAfter(lastMonth);
 
-        foreach (var entry in await entryGenerator.PendingEntriesAsync(plan, lastMonth.AddMonths(1), ct))
+        foreach (var entry in await entryGenerator.FitToPlanEndAsync(plan, currentUser.UserId, ct))
             entryRepository.Remove(entry);
 
         await unitOfWork.CommitAsync(ct);

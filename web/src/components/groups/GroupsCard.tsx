@@ -2,7 +2,8 @@ import { useState, type FormEvent } from 'react'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
-import { ArrowDownIcon, ArrowUpIcon, EyeIcon, EyeOffIcon, PencilIcon } from '@/components/ui/icons'
+import { Dialog } from '@/components/ui/Dialog'
+import { ArrowDownIcon, ArrowUpIcon, EyeIcon, EyeOffIcon, PencilIcon, TrashIcon } from '@/components/ui/icons'
 import { RowButton } from '@/components/ui/RowButton'
 import { useGroupActions, useGroups } from '@/hooks/useMonth'
 import { useWorkspace } from '@/hooks/useWorkspace'
@@ -10,13 +11,14 @@ import type { EntryKind, Group } from '@/models/month'
 
 const kindLabel: Record<EntryKind, string> = { Income: 'entrada', Expense: 'despesa' }
 
-/** Grupos do espaço ativo (Entradas, Fixos Família…): criar, renomear, mudar a ordem e desativar. */
+/** Grupos do espaço ativo (Entradas, Contas de casa…): criar, renomear, mudar a ordem, desativar e excluir. */
 export function GroupsCard() {
   const { active } = useWorkspace()
   const canEdit = active.role !== 'Viewer'
   const { data: groups = [], isLoading } = useGroups(active.id)
   const actions = useGroupActions(active.id)
   const [editingId, setEditingId] = useState<number | null>(null)
+  const [deleting, setDeleting] = useState<Group | null>(null)
 
   function move(index: number, delta: number) {
     const ids = groups.map((g) => g.id)
@@ -30,7 +32,8 @@ export function GroupsCard() {
   return (
     <Card title={`Grupos de “${active.name}”`}>
       <p className="-mt-2 mb-4 text-sm text-slate-500">
-        Os blocos da tela do mês, nesta ordem. Desativar só tira o grupo das opções de novos lançamentos; o que já foi lançado continua nele.
+        Os blocos da tela do mês, nesta ordem. Desativar só tira o grupo das opções de novos lançamentos; o que já foi lançado continua nele. Excluir passa o que estiver nele para
+        outro grupo.
       </p>
       {error && <Alert>{error.message}</Alert>}
       {isLoading && <p className="text-sm text-slate-500">Carregando…</p>}
@@ -55,7 +58,7 @@ export function GroupsCard() {
                   </p>
                 </div>
                 {canEdit && (
-                  <div className="flex shrink-0 items-center gap-1.5">
+                  <div className="flex max-w-full flex-wrap items-center gap-1.5">
                     <div className="flex items-center" role="group" aria-label={`Ordem de ${group.name}`}>
                       <button
                         onClick={() => move(index, -1)}
@@ -84,16 +87,27 @@ export function GroupsCard() {
                         setEditingId(group.id)
                       }}
                     >
-                      Renomear
+                      <span className="max-sm:sr-only">Renomear</span>
                     </RowButton>
                     <RowButton
                       icon={group.active ? EyeOffIcon : EyeIcon}
-                      className="min-w-27"
+                      className="sm:min-w-27"
                       aria-label={`${group.active ? 'Desativar' : 'Ativar'} ${group.name}`}
                       onClick={() => actions.update.mutate({ groupId: group.id, input: { name: group.name, active: !group.active } })}
                       disabled={actions.update.isPending}
                     >
-                      {group.active ? 'Desativar' : 'Ativar'}
+                      <span className="max-sm:sr-only">{group.active ? 'Desativar' : 'Ativar'}</span>
+                    </RowButton>
+                    <RowButton
+                      icon={TrashIcon}
+                      tone="danger"
+                      aria-label={`Excluir ${group.name}`}
+                      onClick={() => {
+                        actions.remove.reset()
+                        setDeleting(group)
+                      }}
+                    >
+                      <span className="max-sm:sr-only">Excluir</span>
                     </RowButton>
                   </div>
                 )}
@@ -104,7 +118,86 @@ export function GroupsCard() {
       </ul>
 
       {canEdit && <NewGroupForm />}
+
+      <DeleteGroupDialog group={deleting} groups={groups} onClose={() => setDeleting(null)} />
     </Card>
+  )
+}
+
+/** Excluir grupo: o que estiver nele vai para outro grupo do mesmo tipo (se estiver vazio, só é excluído). */
+function DeleteGroupDialog({ group, groups, onClose }: { group: Group | null; groups: Group[]; onClose: () => void }) {
+  const { active } = useWorkspace()
+  const { remove } = useGroupActions(active.id)
+  const targets = group ? groups.filter((g) => g.id !== group.id && g.kind === group.kind && g.active) : []
+  const [targetId, setTargetId] = useState<number | null>(null)
+  const chosen = targets.find((t) => t.id === targetId) ?? targets[0]
+  const sameKind = group ? groups.filter((g) => g.id !== group.id && g.kind === group.kind) : []
+
+  function close() {
+    setTargetId(null)
+    onClose()
+  }
+
+  return (
+    <Dialog
+      open={group !== null}
+      title={group ? `Excluir “${group.name}”` : ''}
+      onClose={close}
+      footer={
+        <>
+          <Button type="button" variant="ghost" onClick={close} className="flex-1">
+            Cancelar
+          </Button>
+          <Button
+            type="button"
+            variant="danger"
+            className="flex-1"
+            loading={remove.isPending}
+            disabled={!chosen}
+            onClick={() => group && remove.mutate({ groupId: group.id, moveToGroupId: chosen?.id ?? null }, { onSuccess: close })}
+          >
+            Excluir grupo
+          </Button>
+        </>
+      }
+    >
+      {group && (
+        <div className="space-y-4">
+          {sameKind.length === 0 ? (
+            <Alert>Este é o único grupo de {kindLabel[group.kind] === 'entrada' ? 'entradas' : 'despesas'}. Crie outro antes de excluí-lo.</Alert>
+          ) : targets.length === 0 ? (
+            <Alert>Os outros grupos de {kindLabel[group.kind] === 'entrada' ? 'entradas' : 'despesas'} estão desativados. Ative um deles para receber o que está aqui.</Alert>
+          ) : (
+            <>
+              <p className="text-sm text-slate-700">
+                Os lançamentos deste grupo, de todos os meses (inclusive fechados e pagos), e os fixos, parcelamentos e cartões ligados a ele vão para o grupo escolhido. Os valores
+                não mudam. Se o grupo estiver vazio, ele só é excluído.
+              </p>
+              <div>
+                <span className="mb-1.5 block text-sm font-medium text-slate-700">Passar para</span>
+                <div role="radiogroup" aria-label="Passar para" className="flex flex-wrap gap-2">
+                  {targets.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={chosen?.id === t.id}
+                      onClick={() => setTargetId(t.id)}
+                      className={`min-h-10 rounded-full px-3.5 text-sm font-medium ring-1 ${
+                        chosen?.id === t.id ? 'bg-brand-700 text-white ring-brand-700' : 'bg-white text-slate-700 ring-slate-300 hover:bg-slate-50'
+                      }`}
+                    >
+                      {t.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+          {remove.error && <Alert>{remove.error.message}</Alert>}
+        </div>
+      )}
+    </Dialog>
   )
 }
 

@@ -11,6 +11,13 @@ public class Category : Entity<int>, IUserAudited
 {
     public const int NameMaxLength = 60;
 
+    /// <summary>Categorias com que todo espaço novo nasce (dá para renomear, desativar e criar outras).</summary>
+    public static readonly IReadOnlyList<string> Defaults =
+    [
+        "Mercado", "Moradia", "Contas da casa", "Transporte", "Saúde", "Educação",
+        "Restaurantes", "Lazer", "Compras", "Assinaturas", "Pets", "Outros"
+    ];
+
     public int WorkspaceId { get; private set; }
     public string Name { get; private set; } = string.Empty;
     public bool Active { get; private set; } = true;
@@ -21,6 +28,13 @@ public class Category : Entity<int>, IUserAudited
 
     private Category()
     { }
+
+    /// <summary>Categoria padrão de um espaço que ainda vai ser salvo (o id do espaço vem ao salvar).</summary>
+    internal Category(Workspace workspace, string name)
+    {
+        WorkspaceId = workspace.Id;
+        Name = ValidateName(name);
+    }
 
     public Category(int workspaceId, string name)
     {

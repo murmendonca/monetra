@@ -5,7 +5,7 @@ namespace Monetra.Domain.Entities;
 
 /// <summary>
 /// Agrupador dos lançamentos (equivale aos blocos da planilha: Entradas, Fixos Família, Cartões...).
-/// Todo espaço nasce com os grupos padrão; o usuário pode criar outros.
+/// Todo espaço nasce com os grupos padrão; o usuário pode criar, renomear, desativar e excluir.
 /// </summary>
 public class Group : Entity<int>, IUserAudited
 {
@@ -14,11 +14,10 @@ public class Group : Entity<int>, IUserAudited
     public static readonly IReadOnlyList<(string Name, EntryKind Kind)> Defaults =
     [
         ("Entradas", EntryKind.Income),
-        ("Fixos Família", EntryKind.Expense),
-        ("Impostos", EntryKind.Expense),
+        ("Contas de casa", EntryKind.Expense),
+        ("Alimentação", EntryKind.Expense),
         ("Cartões", EntryKind.Expense),
-        ("Demais Despesas", EntryKind.Expense),
-        ("Dinheiro", EntryKind.Expense)
+        ("Lançamentos variáveis", EntryKind.Expense)
     ];
 
     public int WorkspaceId { get; private set; }

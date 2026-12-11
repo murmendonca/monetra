@@ -14,11 +14,13 @@ public class Workspace : Entity<int>
 
     private readonly List<WorkspaceMember> _members = [];
     private readonly List<Group> _groups = [];
+    private readonly List<Category> _categories = [];
 
     public string Name { get; private set; } = string.Empty;
     public Guid OwnerId { get; private set; }
     public IReadOnlyCollection<WorkspaceMember> Members => _members;
     public IReadOnlyCollection<Group> Groups => _groups;
+    public IReadOnlyCollection<Category> Categories => _categories;
 
     private Workspace()
     { }
@@ -34,6 +36,9 @@ public class Workspace : Entity<int>
 
         for (var i = 0; i < Group.Defaults.Count; i++)
             _groups.Add(new Group(this, Group.Defaults[i].Name, Group.Defaults[i].Kind, sortOrder: (i + 1) * 10));
+
+        foreach (var category in Category.Defaults)
+            _categories.Add(new Category(this, category));
     }
 
     public void Rename(string name) => Name = ValidateName(name);

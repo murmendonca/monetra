@@ -24,5 +24,6 @@ public class WorkspaceMap : IEntityTypeConfiguration<Workspace>
 
         builder.Navigation(w => w.Members).UsePropertyAccessMode(PropertyAccessMode.Field);
         builder.Navigation(w => w.Groups).UsePropertyAccessMode(PropertyAccessMode.Field);
+        builder.Navigation(w => w.Categories).UsePropertyAccessMode(PropertyAccessMode.Field);
     }
 }

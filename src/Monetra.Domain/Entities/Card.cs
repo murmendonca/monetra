@@ -45,6 +45,19 @@ public class Card : Entity<int>, IUserAudited
     public void Update(Group group, string name, string? holder, int dueDay, bool isThirdParty) =>
         Set(group, name, holder, dueDay, isThirdParty);
 
+    /// <summary>
+    /// Passa para outro grupo porque o grupo atual vai ser excluído. Vale também em mês fechado e já pago:
+    /// só muda onde o item aparece, não os valores.
+    /// </summary>
+    public void MoveToGroup(Group group)
+    {
+        if (group.WorkspaceId != WorkspaceId || group.Kind != Enums.EntryKind.Expense)
+            throw new DomainException("O grupo do cartão deve ser de despesas deste espaço.");
+
+        Group = group;
+        GroupId = group.Id;
+    }
+
     public void SetActive(bool active) => Active = active;
 
     public void SetClosingDay(int? closingDay)

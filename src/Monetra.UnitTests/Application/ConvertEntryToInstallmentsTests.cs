@@ -30,7 +30,7 @@ public class ConvertEntryToInstallmentsTests
         db.Workspaces.Add(workspace);
         await db.SaveChangesAsync();
 
-        var group = await db.Groups.FirstAsync(g => g.WorkspaceId == workspace.Id && g.Name == "Demais Despesas");
+        var group = await db.Groups.FirstAsync(g => g.WorkspaceId == workspace.Id && g.Name == "Lançamentos variáveis");
         var october = new Month(workspace.Id, 2026, 10);
         october.AddEntry(group, "Empréstimo", 500m, 10, "parcela 5/10", Owner);
         var november = new Month(workspace.Id, 2026, 11);

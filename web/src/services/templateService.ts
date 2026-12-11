@@ -15,8 +15,7 @@ export const templateService = {
   updateRecurrence: (workspaceId: number, id: number, data: TemplateData & { applyToPendingEntries: boolean } & FromMonth) =>
     api.put<Recurrence>(`${base(workspaceId)}/recurrences/${id}`, data),
 
-  endRecurrence: (workspaceId: number, id: number, lastYear: number, lastMonth: number) =>
-    api.post<void>(`${base(workspaceId)}/recurrences/${id}/end`, { lastYear, lastMonth }),
+  endRecurrence: (workspaceId: number, id: number, lastYear: number, lastMonth: number) => api.post<void>(`${base(workspaceId)}/recurrences/${id}/end`, { lastYear, lastMonth }),
 
   plans: (workspaceId: number) => api.get<InstallmentPlan[]>(`${base(workspaceId)}/installment-plans`),
 
@@ -34,9 +33,8 @@ export const templateService = {
   updatePlan: (
     workspaceId: number,
     id: number,
-    data: Omit<TemplateData, 'amount'> & { installmentAmount: number; applyToPendingEntries: boolean } & FromMonth,
+    data: Omit<TemplateData, 'amount'> & { installmentAmount: number; applyToPendingEntries: boolean; totalInstallments?: number } & FromMonth,
   ) => api.put<InstallmentPlan>(`${base(workspaceId)}/installment-plans/${id}`, data),
 
-  endPlan: (workspaceId: number, id: number, lastYear: number, lastMonth: number) =>
-    api.post<void>(`${base(workspaceId)}/installment-plans/${id}/end`, { lastYear, lastMonth }),
+  endPlan: (workspaceId: number, id: number, lastYear: number, lastMonth: number) => api.post<void>(`${base(workspaceId)}/installment-plans/${id}/end`, { lastYear, lastMonth }),
 }

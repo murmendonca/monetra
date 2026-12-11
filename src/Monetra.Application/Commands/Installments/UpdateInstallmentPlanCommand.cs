@@ -25,6 +25,12 @@ public class UpdateInstallmentPlanCommand : BaseCommand<InstallmentPlanResponse>
     public bool ApplyToPendingEntries { get; set; }
 
     /// <summary>
+    /// Novo total de parcelas (nulo = não muda). Aumentar lança as parcelas que faltam nos meses já abertos;
+    /// diminuir tira as parcelas em aberto depois da nova última. Não pode ficar abaixo de uma parcela já paga.
+    /// </summary>
+    public int? TotalInstallments { get; set; }
+
+    /// <summary>
     /// Mês a partir do qual <see cref="ApplyToPendingEntries"/> vale ("este e os próximos" na tela do mês).
     /// Sem ele, vale a partir do mês atual.
     /// </summary>

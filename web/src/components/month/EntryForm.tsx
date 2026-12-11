@@ -12,7 +12,8 @@ type Repeat = 'once' | 'monthly' | 'installments'
 /** O que o formulário pede para salvar; quem chama decide qual endpoint usar. */
 export type EntrySubmission =
   /** scope "following": também atualiza o fixo/parcelamento e os meses seguintes ainda não pagos. */
-  | { type: 'entry'; input: EntryInput; paid: boolean; scope: 'this' | 'following' }
+  /** planTotal: num parcelamento, o novo total de parcelas (só quando mudou). */
+  | { type: 'entry'; input: EntryInput; paid: boolean; scope: 'this' | 'following'; planTotal?: number }
   /** months: quantos meses lançar (nulo = sem fim). */
   | { type: 'recurrence'; input: TemplateData & { months: number | null } }
   | { type: 'plan'; input: Omit<TemplateData, 'amount'> & { installmentAmount: number; totalInstallments: number } }
@@ -55,6 +56,22 @@ const shortMonths = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'se
 /** "parcela 6/10" (ou "6//10") anotado na observação, como vem da planilha importada. */
 const notedInstallmentPattern = /parcela\s*(\d{1,3})\s*\/{1,2}\s*(\d{1,3})/i
 
+/** O que acontece ao mudar o total de parcelas, a partir da parcela que está sendo editada. */
+function planTotalHint(year: number, month: number, current: number, oldTotal: number, newTotal: number) {
+  const label = (n: number) => {
+    const m = shiftMonth(year, month, n - current)
+    return `${shortMonths[m.month - 1]}/${String(m.year).slice(2)}`
+  }
+  if (newTotal > oldTotal)
+    return newTotal - oldTotal === 1
+      ? `Entra a parcela ${newTotal} em ${label(newTotal)}. A última passa a ser em ${label(newTotal)}.`
+      : `Entram as parcelas ${oldTotal + 1} a ${newTotal}, de ${label(oldTotal + 1)} a ${label(newTotal)}.`
+  if (newTotal === current) return `Esta passa a ser a última parcela. As parcelas ${current + 1} a ${oldTotal} saem dos meses seguintes.`
+  return oldTotal - newTotal === 1
+    ? `A parcela ${oldTotal} (${label(oldTotal)}) sai. A última passa a ser em ${label(newTotal)}.`
+    : `As parcelas ${newTotal + 1} a ${oldTotal} saem (${label(newTotal + 1)} a ${label(oldTotal)}). A última passa a ser em ${label(newTotal)}.`
+}
+
 /** Tira o "parcela 6/10" da observação quando o lançamento vira parcelamento (o número passa a aparecer sozinho). */
 function withoutNotedInstallment(notes: string) {
   return notes
@@ -87,7 +104,11 @@ function Segmented<T extends string>({ label, value, options, onChange }: { labe
 /** "dez/26 e jan/27"; com muitos meses, "dez/26 a mai/27". */
 function monthList(copies: FollowingCopy[]) {
   const label = (c: FollowingCopy) => `${shortMonths[c.month - 1]}/${String(c.year).slice(2)}`
-  if (copies.length <= 3) return copies.map(label).join(', ').replace(/, ([^,]*)$/, ' e $1')
+  if (copies.length <= 3)
+    return copies
+      .map(label)
+      .join(', ')
+      .replace(/, ([^,]*)$/, ' e $1')
   return `${label(copies[0])} a ${label(copies[copies.length - 1])}`
 }
 
@@ -166,7 +187,26 @@ function Chip({ selected, onClick, children }: { selected: boolean; onClick: () 
 const inputClass =
   'block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-900 placeholder:text-slate-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/30'
 
-export function EntryForm({ formId, year, month, groups: baseGroups, bills, closingDays, suggestions, entry, defaultGroupId, error, onSubmit, onCreateGroup, categories: baseCategories, onCreateCategory, series, followingCopies, monthItems, onOpenExisting }: EntryFormProps) {
+export function EntryForm({
+  formId,
+  year,
+  month,
+  groups: baseGroups,
+  bills,
+  closingDays,
+  suggestions,
+  entry,
+  defaultGroupId,
+  error,
+  onSubmit,
+  onCreateGroup,
+  categories: baseCategories,
+  onCreateCategory,
+  series,
+  followingCopies,
+  monthItems,
+  onOpenExisting,
+}: EntryFormProps) {
   // Grupos criados aqui aparecem na hora, antes de a lista do servidor recarregar.
   const [createdGroups, setCreatedGroups] = useState<Group[]>([])
   const groups = [...baseGroups, ...createdGroups.filter((c) => !baseGroups.some((g) => g.id === c.id))]
@@ -187,6 +227,8 @@ export function EntryForm({ formId, year, month, groups: baseGroups, bills, clos
   const notedInstallment = entry?.notes?.match(notedInstallmentPattern)
   const [parcels, setParcels] = useState(notedInstallment?.[2] ?? '2')
   const [currentParcel, setCurrentParcel] = useState(notedInstallment?.[1] ?? '1')
+  // Parcela de um parcelamento: o total pode mudar (aumentar lança as que faltam, diminuir tira as do fim).
+  const [planTotalText, setPlanTotalText] = useState(entry?.installmentTotal?.toString() ?? '')
   const [limited, setLimited] = useState(false)
   const [monthsText, setMonthsText] = useState('3')
   const [paid, setPaid] = useState(false)
@@ -195,14 +237,15 @@ export function EntryForm({ formId, year, month, groups: baseGroups, bills, clos
   const [scopeMissing, setScopeMissing] = useState(false)
   const [categoryId, setCategoryId] = useState<number | null>(entry?.categoryId ?? null)
   const [createdCategories, setCreatedCategories] = useState<Category[]>([])
-  const categories = [...baseCategories, ...createdCategories.filter((c) => !baseCategories.some((b) => b.id === c.id))].filter(
-    (c) => c.active || c.id === entry?.categoryId,
-  )
+  const categories = [...baseCategories, ...createdCategories.filter((c) => !baseCategories.some((b) => b.id === c.id))].filter((c) => c.active || c.id === entry?.categoryId)
   const linked = entry ? (entry.recurrenceId ? 'fixo' : entry.installmentPlanId ? 'parcelamento' : null) : null
   /** Lançamento avulso sendo editado: pode virar parcelamento. */
   const convertible = editing && !linked && entry.cardId === null
   const converting = convertible && repeat === 'installments'
   const amountChanged = editing && parseCurrency(amount) !== null && parseCurrency(amount) !== entry.amount
+  const installmentNumber = linked === 'parcelamento' ? entry?.installmentNumber : null
+  const planTotal = Number(planTotalText) || 0
+  const planTotalChanged = installmentNumber != null && entry?.installmentTotal != null && planTotal !== entry.installmentTotal
   const copies = convertible && !converting ? (followingCopies ?? []) : []
   const asksCopies = amountChanged && copies.length > 0
   /** Mudou o valor de um fixo/parcelamento ou de um avulso que se repete: precisa dizer até onde vale. */
@@ -305,10 +348,8 @@ export function EntryForm({ formId, year, month, groups: baseGroups, bills, clos
     }
     if (!effectiveGroupId) return setLocalError('Escolha um grupo.')
     const common = { ...base, groupId: effectiveGroupId, dueDay: day }
-    if (!editing && repeat === 'monthly')
-      return onSubmit({ type: 'recurrence', input: { ...common, amount: parsedAmount, months: limited ? monthCount : null } }, keepOpen)
-    if (!editing && repeat === 'installments')
-      return onSubmit({ type: 'plan', input: { ...common, installmentAmount: parsedAmount, totalInstallments: parcelCount } }, keepOpen)
+    if (!editing && repeat === 'monthly') return onSubmit({ type: 'recurrence', input: { ...common, amount: parsedAmount, months: limited ? monthCount : null } }, keepOpen)
+    if (!editing && repeat === 'installments') return onSubmit({ type: 'plan', input: { ...common, installmentAmount: parsedAmount, totalInstallments: parcelCount } }, keepOpen)
     if (converting) {
       if (currentNumber > parcelCount) return setLocalError('A parcela atual não pode passar do total de parcelas.')
       const cleanNotes = withoutNotedInstallment(notes.trim())
@@ -322,12 +363,19 @@ export function EntryForm({ formId, year, month, groups: baseGroups, bills, clos
         keepOpen,
       )
     }
+    if (planTotalChanged && installmentNumber != null && (planTotal < installmentNumber || planTotal > 480))
+      return setLocalError(
+        planTotal < installmentNumber
+          ? `Este lançamento é a parcela ${installmentNumber}: o total não pode ser menor que ${installmentNumber}.`
+          : 'O total pode ter no máximo 480 parcelas.',
+      )
     onSubmit(
       {
         type: 'entry',
         input: { ...common, amount: parsedAmount, applyAmountToFollowing: asksCopies && scope === 'following' },
         paid,
         scope: linked ? (scope ?? 'this') : 'this',
+        planTotal: planTotalChanged ? planTotal : undefined,
       },
       keepOpen,
     )
@@ -429,8 +477,8 @@ export function EntryForm({ formId, year, month, groups: baseGroups, bills, clos
       {replacingNow ? (
         <div className="flex items-start justify-between gap-3 rounded-xl bg-violet-50 p-3 text-sm text-violet-950 ring-1 ring-violet-200">
           <p>
-            Ao salvar, <strong>“{replacingNow.description}”</strong> ({replacingNow.where}, {formatCurrency(replacingNow.amount)}) sai do mês e entra esta compra na
-            fatura {bills.find((b) => b.id === billId)?.description ?? 'escolhida'}.
+            Ao salvar, <strong>“{replacingNow.description}”</strong> ({replacingNow.where}, {formatCurrency(replacingNow.amount)}) sai do mês e entra esta compra na fatura{' '}
+            {bills.find((b) => b.id === billId)?.description ?? 'escolhida'}.
           </p>
           <button type="button" onClick={() => setReplacing(null)} className="min-h-9 shrink-0 rounded-lg px-2 text-sm font-semibold text-violet-800 hover:bg-violet-100">
             Desfazer
@@ -553,7 +601,18 @@ export function EntryForm({ formId, year, month, groups: baseGroups, bills, clos
               label="Repetição"
               value={repeat}
               onChange={setRepeat}
-              options={isCard ? [['once', 'À vista'], ['installments', 'Parcelado']] : [['once', 'Só este mês'], ['monthly', 'Fixo'], ['installments', 'Parcelado']]}
+              options={
+                isCard
+                  ? [
+                      ['once', 'À vista'],
+                      ['installments', 'Parcelado'],
+                    ]
+                  : [
+                      ['once', 'Só este mês'],
+                      ['monthly', 'Fixo'],
+                      ['installments', 'Parcelado'],
+                    ]
+              }
             />
           </div>
         )}
@@ -607,7 +666,9 @@ export function EntryForm({ formId, year, month, groups: baseGroups, bills, clos
               className={inputClass}
             />
           </div>
-          <p className="pb-2 text-xs text-slate-500">{isCard ? 'As próximas parcelas entram nas faturas dos meses seguintes.' : 'As próximas parcelas entram nos meses seguintes.'}</p>
+          <p className="pb-2 text-xs text-slate-500">
+            {isCard ? 'As próximas parcelas entram nas faturas dos meses seguintes.' : 'As próximas parcelas entram nos meses seguintes.'}
+          </p>
         </div>
       )}
 
@@ -645,6 +706,35 @@ export function EntryForm({ formId, year, month, groups: baseGroups, bills, clos
         </div>
       )}
 
+      {installmentNumber != null && entry?.installmentTotal != null && (
+        <div className="space-y-2">
+          <div className="flex items-end gap-2">
+            <div className="w-24">
+              <span className="mb-1 block text-sm font-medium text-slate-700">Parcela</span>
+              <p className="flex min-h-11 items-center rounded-lg bg-slate-100 px-3 text-base text-slate-700 tabular-nums">{installmentNumber}</p>
+            </div>
+            <span className="pb-3 text-sm text-slate-500">de</span>
+            <div className="w-24">
+              <label htmlFor={`${formId}-plan-total`} className="mb-1 block text-sm font-medium text-slate-700">
+                Total
+              </label>
+              <input
+                id={`${formId}-plan-total`}
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                value={planTotalText}
+                onChange={(e) => setPlanTotalText(onlyDigits(e.target.value))}
+                className={inputClass}
+              />
+            </div>
+          </div>
+          {planTotalChanged && planTotal >= installmentNumber && planTotal <= 480 && (
+            <p className="rounded-lg bg-slate-50 px-3 py-2.5 text-sm text-slate-600">{planTotalHint(year, month, installmentNumber, entry.installmentTotal, planTotal)}</p>
+          )}
+        </div>
+      )}
+
       {convertible && !converting && notedInstallment && (
         <p className="rounded-lg bg-sky-50 px-3 py-2.5 text-sm text-sky-900">
           A observação diz parcela {notedInstallment[1]}/{notedInstallment[2]}. Marque <strong>Parcelado</strong> para o Monetra lançar as próximas parcelas sozinho.
@@ -664,7 +754,9 @@ export function EntryForm({ formId, year, month, groups: baseGroups, bills, clos
           }}
           hint={
             shownScope === 'this'
-              ? `Muda só ${monthLabel(year, month).toLowerCase()}. Os outros meses continuam como estão.`
+              ? planTotalChanged
+                ? `Muda só ${monthLabel(year, month).toLowerCase()}, além do total de parcelas. Nos outros meses, só entram ou saem as parcelas do novo total.`
+                : `Muda só ${monthLabel(year, month).toLowerCase()}. Os outros meses continuam como estão.`
               : shownScope === 'following'
                 ? `Muda ${monthLabel(year, month).toLowerCase()} e o ${linked} daqui em diante. Meses anteriores e o que já foi pago não mudam.`
                 : null
@@ -710,7 +802,6 @@ export function EntryForm({ formId, year, month, groups: baseGroups, bills, clos
           />
         </label>
       )}
-
     </form>
   )
 }

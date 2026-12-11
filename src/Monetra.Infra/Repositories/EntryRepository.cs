@@ -20,6 +20,13 @@ public class EntryRepository(AppDbContext context) : BaseRepository<Entry, int>(
         await DbSet.CountAsync(e => e.InstallmentPlanId == planId && e.PaidOn != null, ct)
         + await Context.CardPurchases.CountAsync(p => p.InstallmentPlanId == planId && p.Entry!.PaidOn != null, ct);
 
+    public async Task<int> HighestPaidInstallmentAsync(int planId, CancellationToken ct = default)
+    {
+        var entries = await DbSet.Where(e => e.InstallmentPlanId == planId && e.PaidOn != null).MaxAsync(e => e.InstallmentNumber, ct);
+        var purchases = await Context.CardPurchases.Where(p => p.InstallmentPlanId == planId && p.Entry!.PaidOn != null).MaxAsync(p => p.InstallmentNumber, ct);
+        return Math.Max(entries ?? 0, purchases ?? 0);
+    }
+
     public async Task<IReadOnlyList<EntryFact>> ListFactsAsync(int workspaceId, DateOnly fromReference, DateOnly toReference, CancellationToken ct = default) =>
         await DbSet.AsNoTracking()
             .Where(e => e.WorkspaceId == workspaceId && e.Month!.Reference >= fromReference && e.Month.Reference <= toReference)

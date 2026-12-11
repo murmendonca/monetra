@@ -63,6 +63,19 @@ public class Recurrence : Entity<int>, IUserAudited
 
     public void SetCategory(Category? category) => CategoryId = Category.Resolve(category, WorkspaceId, CategoryId);
 
+    /// <summary>
+    /// Passa para outro grupo porque o grupo atual vai ser excluído. Vale também em mês fechado e já pago:
+    /// só muda onde o item aparece, não os valores.
+    /// </summary>
+    public void MoveToGroup(Group group)
+    {
+        if (group.WorkspaceId != WorkspaceId)
+            throw new DomainException("Grupo inválido para este espaço.");
+
+        Group = group;
+        GroupId = group.Id;
+    }
+
     private void SetGroup(Group group)
     {
         if (group.WorkspaceId != WorkspaceId)

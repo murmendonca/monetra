@@ -31,7 +31,7 @@ public class ReplaceEntryWithPurchaseTests
         await db.SaveChangesAsync();
 
         var cards = await db.Groups.FirstAsync(g => g.WorkspaceId == workspace.Id && g.Name == "Cartões");
-        var other = await db.Groups.FirstAsync(g => g.WorkspaceId == workspace.Id && g.Name == "Demais Despesas");
+        var other = await db.Groups.FirstAsync(g => g.WorkspaceId == workspace.Id && g.Name == "Lançamentos variáveis");
         var card = new Card(cards, "Nubank", null, 10, false);
         db.Cards.Add(card);
         var december = new Month(workspace.Id, 2026, 12);

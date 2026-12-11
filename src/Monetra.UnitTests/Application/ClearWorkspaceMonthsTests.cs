@@ -30,7 +30,7 @@ public class ClearWorkspaceMonthsTests
         db.WorkspaceMembers.Add(new WorkspaceMember(workspace.Id, Editor, WorkspaceRole.Editor));
 
         var groups = await db.Groups.Where(g => g.WorkspaceId == workspace.Id).ToListAsync();
-        var family = groups.Single(g => g.Name == "Fixos Família");
+        var family = groups.Single(g => g.Name == "Contas de casa");
         var cardsGroup = groups.Single(g => g.Name == "Cartões");
         var card = new Card(cardsGroup, "Nubank", null, 10, false);
         db.Cards.Add(card);
@@ -53,7 +53,7 @@ public class ClearWorkspaceMonthsTests
             db.Months.Add(month);
         }
 
-        var otherGroup = await db.Groups.FirstAsync(g => g.WorkspaceId == other.Id && g.Name == "Fixos Família");
+        var otherGroup = await db.Groups.FirstAsync(g => g.WorkspaceId == other.Id && g.Name == "Contas de casa");
         var otherMonth = new Month(other.Id, 2026, 11);
         otherMonth.AddEntry(otherGroup, "Aluguel", 1000m, 10, null, Owner);
         db.Months.Add(otherMonth);

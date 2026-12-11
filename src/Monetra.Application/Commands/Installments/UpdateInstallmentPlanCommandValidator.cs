@@ -8,6 +8,8 @@ public class UpdateInstallmentPlanCommandValidator : AbstractValidator<UpdateIns
     public UpdateInstallmentPlanCommandValidator()
     {
         EntryRules.Apply(this, c => c.GroupId, c => c.Description, c => c.InstallmentAmount, c => c.DueDay, c => c.Notes);
+        RuleFor(c => c.TotalInstallments).InclusiveBetween(1, Monetra.Domain.Entities.InstallmentPlan.MaxInstallments).When(c => c.TotalInstallments is not null)
+            .WithMessage($"O número de parcelas deve estar entre 1 e {Monetra.Domain.Entities.InstallmentPlan.MaxInstallments}.");
         RuleFor(c => c).Must(c => (c.FromYear is null) == (c.FromMonth is null))
             .WithMessage("Informe o ano e o mês de início juntos.");
         RuleFor(c => c.FromMonth).InclusiveBetween(1, 12).When(c => c.FromMonth is not null)

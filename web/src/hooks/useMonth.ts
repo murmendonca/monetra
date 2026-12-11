@@ -2,8 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { EntryInput, EntryKind, MonthNoteInput, NewPurchaseInput } from '@/models/month'
 import { monthService } from '@/services/monthService'
 
-export const monthQueryKey = (workspaceId: number, year: number, month: number) =>
-  ['workspaces', workspaceId, 'months', year, month] as const
+export const monthQueryKey = (workspaceId: number, year: number, month: number) => ['workspaces', workspaceId, 'months', year, month] as const
 
 export function useGroups(workspaceId: number) {
   return useQuery({
@@ -31,6 +30,10 @@ export function useGroupActions(workspaceId: number) {
       onSuccess,
     }),
     reorder: useMutation({ mutationFn: (groupIds: number[]) => monthService.reorderGroups(workspaceId, groupIds), onSuccess }),
+    remove: useMutation({
+      mutationFn: ({ groupId, moveToGroupId }: { groupId: number; moveToGroupId: number | null }) => monthService.deleteGroup(workspaceId, groupId, moveToGroupId),
+      onSuccess,
+    }),
   }
 }
 
@@ -57,21 +60,17 @@ export function useMonthActions(workspaceId: number, year: number, month: number
       onSuccess: refresh,
     }),
     setClosed: useMutation({
-      mutationFn: ({ monthId, closed }: { monthId: number; closed: boolean }) =>
-        closed ? monthService.close(workspaceId, monthId) : monthService.reopen(workspaceId, monthId),
+      mutationFn: ({ monthId, closed }: { monthId: number; closed: boolean }) => (closed ? monthService.close(workspaceId, monthId) : monthService.reopen(workspaceId, monthId)),
       onSuccess: refresh,
     }),
     createEntry: useMutation({
-      mutationFn: ({ monthId, input }: { monthId: number; input: EntryInput & { paid: boolean } }) =>
-        monthService.createEntry(workspaceId, monthId, input),
+      mutationFn: ({ monthId, input }: { monthId: number; input: EntryInput & { paid: boolean } }) => monthService.createEntry(workspaceId, monthId, input),
       onSuccess: refresh,
     }),
     updateEntry: useMutation({
-      mutationFn: ({ entryId, input }: { entryId: number; input: EntryInput }) =>
-        monthService.updateEntry(workspaceId, entryId, input),
+      mutationFn: ({ entryId, input }: { entryId: number; input: EntryInput }) => monthService.updateEntry(workspaceId, entryId, input),
       // Virar parcelamento também lança parcelas nos meses seguintes e cria o parcelamento: recarrega tudo do espaço.
-      onSuccess: (_, { input }) =>
-        input.totalInstallments || input.applyAmountToFollowing ? queryClient.invalidateQueries({ queryKey: ['workspaces', workspaceId] }) : refresh(),
+      onSuccess: (_, { input }) => (input.totalInstallments || input.applyAmountToFollowing ? queryClient.invalidateQueries({ queryKey: ['workspaces', workspaceId] }) : refresh()),
     }),
     setPaid: useMutation({
       mutationFn: ({ entryId, paid }: { entryId: number; paid: boolean }) => monthService.setPaid(workspaceId, entryId, paid),
@@ -83,13 +82,11 @@ export function useMonthActions(workspaceId: number, year: number, month: number
     }),
     // Compras parceladas mexem em outros meses e no progresso dos parcelamentos: recarrega tudo do espaço.
     addPurchase: useMutation({
-      mutationFn: ({ entryId, input }: { entryId: number; input: NewPurchaseInput }) =>
-        monthService.addPurchase(workspaceId, entryId, input),
+      mutationFn: ({ entryId, input }: { entryId: number; input: NewPurchaseInput }) => monthService.addPurchase(workspaceId, entryId, input),
       onSuccess: () => queryClient.invalidateQueries({ queryKey: ['workspaces', workspaceId] }),
     }),
     deletePurchase: useMutation({
-      mutationFn: ({ entryId, purchaseId }: { entryId: number; purchaseId: number }) =>
-        monthService.deletePurchase(workspaceId, entryId, purchaseId),
+      mutationFn: ({ entryId, purchaseId }: { entryId: number; purchaseId: number }) => monthService.deletePurchase(workspaceId, entryId, purchaseId),
       onSuccess: () => queryClient.invalidateQueries({ queryKey: ['workspaces', workspaceId] }),
     }),
   }

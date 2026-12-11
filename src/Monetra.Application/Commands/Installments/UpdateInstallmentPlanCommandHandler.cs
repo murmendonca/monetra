@@ -56,6 +56,13 @@ public class UpdateInstallmentPlanCommandHandler(
             }
         }
 
+        if (command.TotalInstallments is int total && total != plan.TotalInstallments)
+        {
+            plan.ChangeTotal(total, await entryRepository.HighestPaidInstallmentAsync(plan.Id, ct));
+            foreach (var entry in await entryGenerator.FitToPlanEndAsync(plan, currentUser.UserId, ct))
+                entryRepository.Remove(entry);
+        }
+
         await unitOfWork.CommitAsync(ct);
 
         var paid = await entryRepository.CountPaidInstallmentsAsync(plan.Id, ct);
