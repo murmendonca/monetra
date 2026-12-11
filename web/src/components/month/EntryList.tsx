@@ -1,8 +1,7 @@
-import { useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import { ActionMenu, type MenuAction } from '@/components/ui/ActionMenu'
 import { CheckIcon, PencilIcon, PlusIcon, ReceiptIcon, SearchIcon, HistoryIcon, TrashIcon, MoveIcon } from '@/components/ui/icons'
 import { daysBetween, formatCurrency, formatDayMonth, todayIso } from '@/lib/format'
-import { GroupDot } from '@/components/ui/GroupDot'
 import type { Category, Entry, Group } from '@/models/month'
 import type { DuplicateOf } from '@/lib/duplicates'
 
@@ -116,12 +115,32 @@ function situation(entry: Entry, today: string): Situation {
   return { label: income ? 'A receber' : 'A pagar', tone: 'open' }
 }
 
-const situationClass: Record<Situation['tone'], string> = {
-  paid: 'bg-emerald-50 text-emerald-700',
-  overdue: 'bg-red-50 text-red-700',
-  soon: 'bg-amber-50 text-amber-800',
-  open: 'bg-slate-100 text-slate-600',
+/** Situação em texto com um ponto de cor: a cor fica só no ponto (e no texto quando é atraso), sem etiqueta pintada. */
+const situationText: Record<Situation['tone'], string> = {
+  paid: 'text-slate-500',
+  overdue: 'font-medium text-red-700',
+  soon: 'font-medium text-amber-800',
+  open: 'text-slate-600',
 }
+
+const situationDot: Record<Situation['tone'], string> = {
+  paid: 'bg-emerald-500',
+  overdue: 'bg-red-500',
+  soon: 'bg-amber-500',
+  open: 'bg-slate-300',
+}
+
+function SituationLabel({ sit, className = '' }: { sit: Situation; className?: string }) {
+  return (
+    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap ${situationText[sit.tone]} ${className}`}>
+      <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ${situationDot[sit.tone]}`} />
+      {sit.label}
+    </span>
+  )
+}
+
+/** Etiquetas da linha (parcela, fixo, cartão, categoria): todas neutras, para a lista não virar um arco-íris. */
+const tagClass = 'tag shrink-0 rounded px-1.5 text-xs leading-5 font-medium text-slate-600 ring-1 ring-slate-200 ring-inset'
 
 /** Segunda linha da descrição: só o contexto (o vencimento e a situação já têm coluna própria no desktop). */
 function context(entry: Entry, groupName: string | null) {
@@ -158,6 +177,7 @@ export function EntryList({
   const [query, setQuery] = useState('')
   const [tab, setTab] = useState<number | null>(readGroupTab)
   const tabsRef = useRef<HTMLDivElement>(null)
+  const [indicator, setIndicator] = useState<{ left: number; width: number } | null>(null)
   const today = todayIso()
 
   // Abas: "Tudo" e cada grupo que tem lançamento no mês (ou ainda está ativo, para dar onde lançar).
@@ -168,6 +188,18 @@ export function EntryList({
     { id: null, label: 'Tudo', count: monthEntries.length },
     ...tabGroups.map((g) => ({ id: g.id, label: g.name, group: g, count: monthEntries.filter((e) => e.groupId === g.id).length })),
   ]
+
+  // O traço da aba escolhida desliza até ela (mede a aba depois de desenhar; acompanha nomes e contagens que mudam).
+  const selectedKey = activeGroup?.id ?? 'all'
+  const tabSignature = tabs.map((t) => `${t.label}:${t.count}`).join('|')
+  useLayoutEffect(() => {
+    const el = tabsRef.current?.querySelector<HTMLElement>(`[data-tab="${selectedKey}"]`)
+    const list = tabsRef.current
+    if (!el || !list) return
+    setIndicator({ left: el.offsetLeft, width: el.offsetWidth })
+    // Aba lembrada fora da vista (no celular): rola só a faixa das abas, sem mexer na página.
+    if (el.offsetLeft + el.offsetWidth > list.scrollLeft + list.clientWidth - 40 || el.offsetLeft < list.scrollLeft) list.scrollLeft = el.offsetLeft - 16
+  }, [selectedKey, tabSignature])
 
   function selectTab(id: number | null) {
     setTab(id)
@@ -226,44 +258,9 @@ export function EntryList({
   const nothing = sections.every((s) => s.items.length === 0) && (search || filter !== 'all' || entries.length === 0)
 
   return (
-    <div className="overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-slate-200">
-      {/* Faixa verde das abas (o mesmo verde-escuro da tela de entrada). O fundo fica fora da faixa que rola: o esfumado do fim mostra o verde, não o branco. */}
-      <div className="bg-brand-800">
-        <div
-          ref={tabsRef}
-          role="tablist"
-          aria-label="Grupo"
-          onKeyDown={handleTabKey}
-          className="flex overflow-x-auto px-1.5 [mask-image:linear-gradient(to_right,#000_calc(100%-2.5rem),transparent)] [scrollbar-width:none] sm:px-2 [&::-webkit-scrollbar]:hidden"
-        >
-          {tabs.map((t) => {
-            const selected = (activeGroup?.id ?? null) === t.id
-            return (
-              <button
-                key={t.id ?? 'all'}
-                type="button"
-                role="tab"
-                data-tab={t.id ?? 'all'}
-                aria-selected={selected}
-                aria-controls="entry-list-panel"
-                tabIndex={selected ? 0 : -1}
-                onClick={() => selectTab(t.id)}
-                className={`relative flex min-h-11 shrink-0 items-center gap-2 px-3 text-sm font-medium whitespace-nowrap transition-colors after:absolute after:inset-x-2 after:bottom-0 after:h-[3px] after:rounded-t-full focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white ${
-                  selected ? 'text-white after:bg-white' : 'text-white/85 after:bg-transparent hover:text-white hover:after:bg-white/30'
-                }`}
-              >
-                {t.label}
-                <span className={`rounded-full px-1.5 text-xs leading-5 tabular-nums ${selected ? 'bg-white text-brand-800' : 'bg-white/15 text-white'}`}>{t.count}</span>
-              </button>
-            )
-          })}
-          {/* Folga no fim: a última aba não fica colada na borda quando a lista rola. */}
-          <span aria-hidden="true" className="w-10 shrink-0" />
-        </div>
-      </div>
-
-      {/* A barra se ajusta à largura da lista (container), não da tela: no desktop a lista divide espaço com a coluna lateral. */}
-      <div className="@container border-b border-slate-200 bg-white">
+    <div className="space-y-4">
+      {/* Filtros da lista num bloco próprio, no topo. A barra se ajusta à largura da lista (container), não da tela. */}
+      <div className="@container rounded-xl bg-white ring-1 ring-slate-200/80">
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 p-2.5 sm:p-3 @3xl:grid-cols-[auto_minmax(0,1fr)_auto]">
           <div role="radiogroup" aria-label="Mostrar lançamentos" className="col-span-2 flex rounded-lg bg-slate-100 p-0.5 text-sm @3xl:col-span-1">
             {filterOptions.map(([value, label]) => (
@@ -272,21 +269,17 @@ export function EntryList({
                 role="radio"
                 aria-checked={filter === value}
                 onClick={() => setFilter(value)}
-                className={`min-h-9 min-w-0 flex-1 rounded-md px-1.5 font-medium whitespace-nowrap transition-colors @3xl:flex-none @3xl:px-3 ${
-                  filter === value ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-700 hover:bg-white hover:text-slate-900'
+                className={`min-h-9 min-w-0 flex-1 rounded-md px-1.5 font-medium whitespace-nowrap transition-[color,background-color,box-shadow] duration-200 @3xl:flex-none @3xl:px-3 ${
+                  filter === value ? 'bg-white text-slate-900 shadow-sm ring-1 ring-slate-900/5' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 {label}{' '}
-                <span
-                  className={`hidden tabular-nums min-[400px]:inline ${value === 'overdue' && counts.overdue > 0 ? (filter === value ? 'text-red-200' : 'text-red-600') : filter === value ? 'text-brand-100' : 'text-slate-500'}`}
-                >
-                  {counts[value]}
-                </span>
+                <span className={`hidden tabular-nums min-[400px]:inline ${value === 'overdue' && counts.overdue > 0 ? 'text-red-600' : 'text-slate-400'}`}>{counts[value]}</span>
               </button>
             ))}
           </div>
 
-          <label className="flex min-h-10 min-w-0 items-center gap-2 rounded-lg bg-white px-2.5 ring-1 ring-slate-300 focus-within:ring-2 focus-within:ring-brand-600">
+          <label className="flex min-h-10 min-w-0 items-center gap-2 rounded-lg bg-white px-2.5 ring-1 ring-slate-200 transition-shadow focus-within:ring-2 focus-within:ring-brand-600 hover:ring-slate-300">
             <SearchIcon className="size-4 shrink-0 text-slate-400" />
             <span className="sr-only">Buscar lançamento</span>
             <input
@@ -311,8 +304,8 @@ export function EntryList({
                 aria-checked={groupBy === value}
                 aria-label={`Agrupar por ${label.toLowerCase()}`}
                 onClick={() => setGroupBy(value)}
-                className={`min-h-9 rounded-md px-2.5 font-medium whitespace-nowrap transition-colors ${
-                  groupBy === value ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-700 hover:bg-white hover:text-slate-900'
+                className={`min-h-9 rounded-md px-2.5 font-medium whitespace-nowrap transition-[color,background-color,box-shadow] duration-200 ${
+                  groupBy === value ? 'bg-white text-slate-900 shadow-sm ring-1 ring-slate-900/5' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 {label}
@@ -322,8 +315,53 @@ export function EntryList({
         </div>
       </div>
 
-      <div id="entry-list-panel" role="tabpanel" aria-label={activeGroup?.name ?? 'Todos os grupos'}>
-        <div className={`hidden border-b border-brand-100 py-2 pl-4 text-xs font-semibold tracking-wide text-brand-800/80 uppercase md:pl-5 ${columns}`} aria-hidden="true">
+      {/* Abas de grupo logo acima dos blocos, no mesmo verde-claro dos cabeçalhos: dá para ver que escolhem o grupo de baixo. */}
+      <div className="space-y-2">
+        <div
+          ref={tabsRef}
+          role="tablist"
+          aria-label="Grupo"
+          onKeyDown={handleTabKey}
+          className="relative -mx-1 flex gap-1 overflow-x-auto px-1 py-1 [mask-image:linear-gradient(to_right,#000_calc(100%-2.5rem),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          {indicator && (
+            <span
+              aria-hidden="true"
+              className="absolute top-1 bottom-1 left-0 rounded-lg bg-brand-50 shadow-xs ring-1 ring-brand-200 transition-[transform,width] duration-500 ease-(--ease-out-expo)"
+              style={{ width: indicator.width, transform: `translateX(${indicator.left}px)` }}
+            />
+          )}
+          {tabs.map((t) => {
+            const selected = (activeGroup?.id ?? null) === t.id
+            return (
+              <button
+                key={t.id ?? 'all'}
+                type="button"
+                role="tab"
+                data-tab={t.id ?? 'all'}
+                aria-selected={selected}
+                aria-controls="entry-list-panel"
+                tabIndex={selected ? 0 : -1}
+                onClick={() => selectTab(t.id)}
+                className={`relative flex min-h-10 shrink-0 items-center gap-2 rounded-lg px-3 text-sm whitespace-nowrap transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-600 ${
+                  selected ? 'font-semibold text-brand-900' : 'font-medium text-slate-600 hover:bg-slate-200/50 hover:text-slate-900'
+                }`}
+              >
+                {t.label}
+                <span
+                  className={`min-w-5 rounded-full px-1.5 text-center text-xs leading-5 font-medium tabular-nums transition-colors duration-200 ${selected ? 'bg-brand-700 text-white' : 'bg-slate-200/70 text-slate-600'}`}
+                >
+                  {t.count}
+                </span>
+              </button>
+            )
+          })}
+          {/* Folga no fim: a última aba não fica colada na borda quando a lista rola. */}
+          <span aria-hidden="true" className="w-10 shrink-0" />
+        </div>
+
+        {/* Títulos das colunas uma vez só, logo acima dos blocos: eles usam a mesma grade. */}
+        <div className={`hidden py-1 pl-4 text-xs font-medium text-slate-500 md:pl-5 ${columns}`} aria-hidden="true">
           <span>Descrição</span>
           <span className="text-center">Vencimento</span>
           <span className="text-center">Situação</span>
@@ -331,44 +369,52 @@ export function EntryList({
           <span className="text-center">Ações</span>
         </div>
 
-        {nothing && (
-          <p className="px-4 py-8 text-center text-sm text-slate-500">
-            {search
-              ? `Nada encontrado para "${query.trim()}".`
-              : filter === 'open'
-                ? 'Nada a pagar neste mês.'
-                : filter === 'overdue'
-                  ? 'Nenhuma conta atrasada.'
-                  : filter === 'paid'
-                    ? 'Nenhum lançamento pago ainda.'
-                    : activeGroup
-                      ? `Nenhum lançamento em ${activeGroup.name} neste mês.`
-                      : 'Nenhum lançamento neste mês.'}
-          </p>
-        )}
+        <div
+          id="entry-list-panel"
+          role="tabpanel"
+          aria-label={activeGroup?.name ?? 'Todos os grupos'}
+          key={`${selectedKey}-${filter}-${groupBy}`}
+          className="animate-fade space-y-3"
+        >
+          {nothing && (
+            <p className="rounded-xl bg-white px-4 py-8 text-center text-sm text-slate-500 ring-1 ring-slate-200/80">
+              {search
+                ? `Nada encontrado para "${query.trim()}".`
+                : filter === 'open'
+                  ? 'Nada a pagar neste mês.'
+                  : filter === 'overdue'
+                    ? 'Nenhuma conta atrasada.'
+                    : filter === 'paid'
+                      ? 'Nenhum lançamento pago ainda.'
+                      : activeGroup
+                        ? `Nenhum lançamento em ${activeGroup.name} neste mês.`
+                        : 'Nenhum lançamento neste mês.'}
+            </p>
+          )}
 
-        {sections.map((section) => (
-          <SectionBlock
-            key={section.key}
-            section={section}
-            showGroup={groupBy === 'due'}
-            groupName={groupName}
-            categoryName={categoryName}
-            today={today}
-            readOnly={readOnly}
-            busyEntryId={busyEntryId}
-            canAdd={!readOnly && groupBy === 'group' && filter === 'all' && !search}
-            onTogglePaid={onTogglePaid}
-            onPayAll={onPayAll}
-            onEdit={onEdit}
-            onDelete={onDelete}
-            onHistory={onHistory}
-            onMove={onMove}
-            onAdd={onAdd}
-            duplicates={duplicates}
-            onDismissDuplicate={onDismissDuplicate}
-          />
-        ))}
+          {sections.map((section) => (
+            <SectionBlock
+              key={section.key}
+              section={section}
+              showGroup={groupBy === 'due'}
+              groupName={groupName}
+              categoryName={categoryName}
+              today={today}
+              readOnly={readOnly}
+              busyEntryId={busyEntryId}
+              canAdd={!readOnly && groupBy === 'group' && filter === 'all' && !search}
+              onTogglePaid={onTogglePaid}
+              onPayAll={onPayAll}
+              onEdit={onEdit}
+              onDelete={onDelete}
+              onHistory={onHistory}
+              onMove={onMove}
+              onAdd={onAdd}
+              duplicates={duplicates}
+              onDismissDuplicate={onDismissDuplicate}
+            />
+          ))}
+        </div>
       </div>
 
       {!readOnly && (
@@ -429,27 +475,23 @@ function SectionBlock({
   const isIncome = group?.kind === 'Income'
   const open = sum(all.filter((e) => e.status !== 'Paid'))
   const headingId = `section-${section.key}`
+  const danger = section.tone === 'danger'
+  // Quanto do bloco já foi pago (ou recebido): a linha fina embaixo do cabeçalho.
+  const blockTotal = sum(group ? all : items)
+  const paidShare = blockTotal > 0 ? Math.min(100, ((blockTotal - open) / blockTotal) * 100) : 0
 
   return (
-    <section aria-labelledby={headingId} className="-mt-px">
+    <section aria-labelledby={headingId} className="overflow-hidden rounded-xl bg-white ring-1 ring-slate-200/80">
       {/* Celular: nome e resumo à esquerda, total e "Pagar todos" empilhados à direita. Desktop: o total cai na coluna Valor e o "Pagar todos" na de Ações. */}
-      <div
-        className={`flex items-start gap-3 border-y border-black/10 py-2.5 text-white ${section.tone === 'danger' ? 'bg-red-700' : 'bg-brand-700'} pr-3 pl-4 md:items-center md:gap-0 md:py-2 md:pr-0 md:pl-5 ${columns}`}
-      >
+      <div className={`relative flex items-start gap-3 py-3 pr-3 pl-4 md:items-center md:gap-0 md:py-2.5 md:pr-0 md:pl-5 ${danger ? 'bg-red-50' : 'bg-brand-50'} ${columns}`}>
         <div className="min-w-0 flex-1 md:col-span-3 md:flex md:items-baseline md:gap-2 md:pr-4">
-          <h2 id={headingId} className={`flex items-center gap-2 text-[15px] leading-snug font-semibold md:min-w-0 text-white`}>
-            {group && group.kind !== 'Income' && (
-              // Contorno branco: a cor do grupo não some no fundo verde.
-              <span className="inline-flex rounded-full ring-2 ring-white/80">
-                <GroupDot groupId={group.id} />
-              </span>
-            )}
+          <h2 id={headingId} className={`flex items-center gap-2 text-[15px] leading-snug font-semibold md:min-w-0 ${danger ? 'text-red-800' : 'text-brand-900'}`}>
             <span className="min-w-0 break-words md:truncate">{section.title}</span>
           </h2>
-          <p className="mt-0.5 shrink-0 text-xs text-white/80 md:mt-0">
+          <p className="mt-0.5 shrink-0 text-xs text-slate-600 md:mt-0">
             {items.length === 1 ? '1 lançamento' : `${items.length} lançamentos`}
             {group && all.length > 0 && (
-              <span className={open === 0 ? 'font-semibold text-white' : ''}>
+              <span className={open === 0 ? 'font-medium text-brand-700' : ''}>
                 {' · '}
                 {open === 0 ? (
                   <span className="inline-flex items-center gap-0.5">
@@ -463,7 +505,7 @@ function SectionBlock({
           </p>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1.5 md:contents">
-          <span className="text-right font-semibold whitespace-nowrap text-white tabular-nums md:pr-4">{formatCurrency(sum(group ? all : items))}</span>
+          <span className={`text-right font-semibold whitespace-nowrap tabular-nums md:pr-4 ${danger ? 'text-red-800' : 'text-brand-900'}`}>{formatCurrency(blockTotal)}</span>
           {!readOnly && group && openItems.length > 1 && (
             <button
               onClick={async () => {
@@ -472,12 +514,18 @@ function SectionBlock({
                 setPayingAll(false)
               }}
               disabled={payingAll}
-              className="min-h-8 rounded-lg bg-white px-2.5 text-xs font-semibold whitespace-nowrap text-brand-800 shadow-sm transition-colors hover:bg-brand-50 disabled:opacity-60 md:justify-self-center"
+              className="min-h-8 rounded-lg bg-white px-2.5 text-xs font-semibold whitespace-nowrap text-brand-800 shadow-xs ring-1 ring-brand-200 transition-colors hover:bg-brand-700 hover:text-white hover:ring-brand-700 disabled:opacity-60 md:justify-self-center"
             >
               {payingAll ? (isIncome ? 'Recebendo…' : 'Pagando…') : isIncome ? 'Receber todos' : 'Pagar todos'}
             </button>
           )}
         </div>
+        {group && (
+          <span aria-hidden="true" className={`absolute inset-x-0 bottom-0 h-0.5 ${danger ? 'bg-red-100' : 'bg-brand-100'}`}>
+            <span className="block h-full origin-left animate-grow bg-brand-500 transition-[width] duration-700 ease-(--ease-out-expo)" style={{ width: `${paidShare}%` }} />
+          </span>
+        )}
+        {!group && <span aria-hidden="true" className={`absolute inset-x-0 bottom-0 h-px ${danger ? 'bg-red-100' : 'bg-brand-100'}`} />}
       </div>
 
       {items.length > 0 && (
@@ -487,7 +535,6 @@ function SectionBlock({
               key={entry.id}
               entry={entry}
               groupName={showGroup ? (groupName.get(entry.groupId) ?? null) : null}
-              groupDot={showGroup && entry.kind !== 'Income'}
               categoryName={entry.categoryId ? (categoryName.get(entry.categoryId) ?? null) : null}
               duplicateOf={duplicates?.get(entry.id) ?? null}
               today={today}
@@ -505,12 +552,23 @@ function SectionBlock({
       )}
 
       {canAdd && group && (
-        <button
-          onClick={() => onAdd(group.id)}
-          className={`flex min-h-11 w-full items-center gap-2 px-4 text-sm font-medium text-brand-700 transition-colors hover:bg-brand-50 md:px-5 ${items.length > 0 ? 'border-t border-slate-100' : ''}`}
-        >
-          <PlusIcon className="size-4" /> Adicionar em {group.name}
-        </button>
+        // Rodapé do bloco: área tracejada com o "+" num círculo verde, que se enche e gira ao passar o mouse.
+        <div className={`p-2 ${items.length > 0 ? 'border-t border-slate-100' : ''}`}>
+          <button
+            onClick={() => onAdd(group.id)}
+            className="group/add flex min-h-11 w-full items-center justify-center gap-2.5 rounded-lg border border-dashed border-slate-300 px-3 text-sm font-medium text-slate-600 transition-[color,background-color,border-color] duration-200 hover:border-brand-400 hover:bg-brand-50/60 hover:text-brand-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 active:scale-[0.99] md:px-3"
+          >
+            <span
+              aria-hidden="true"
+              className="flex size-6 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand-700 ring-1 ring-brand-200 transition-[background-color,color,transform,box-shadow] duration-300 ease-(--ease-out-expo) group-hover/add:rotate-90 group-hover/add:bg-brand-700 group-hover/add:text-white group-hover/add:ring-brand-700"
+            >
+              <PlusIcon className="size-3.5" />
+            </span>
+            <span>
+              Adicionar em <span className="font-semibold text-slate-800 transition-colors group-hover/add:text-brand-900">{group.name}</span>
+            </span>
+          </button>
+        </div>
       )}
     </section>
   )
@@ -519,7 +577,6 @@ function SectionBlock({
 function EntryRow({
   entry,
   groupName,
-  groupDot,
   categoryName,
   duplicateOf,
   today,
@@ -534,7 +591,6 @@ function EntryRow({
 }: {
   entry: Entry
   groupName: string | null
-  groupDot: boolean
   categoryName: string | null
   /** Outro lançamento do mês que parece ser o mesmo. */
   duplicateOf: DuplicateOf | null
@@ -565,7 +621,13 @@ function EntryRow({
   const due = entry.dueDate ? formatDayMonth(entry.dueDate) : null
 
   const swipe = useSwipeToPay(!readOnly && !busy, () => onTogglePaid(entry))
-  const amountClass = isPaid ? 'text-slate-400' : isIncome ? 'font-semibold text-emerald-700' : 'font-semibold text-slate-900'
+  const amountClass = isPaid
+    ? 'text-slate-400'
+    : isIncome
+      ? 'font-semibold text-emerald-700'
+      : entry.status === 'Overdue'
+        ? 'font-semibold text-red-700'
+        : 'font-semibold text-slate-900'
 
   return (
     <li className="relative overflow-hidden">
@@ -574,7 +636,7 @@ function EntryRow({
         <div
           aria-hidden="true"
           className={`absolute inset-0 flex items-center justify-end gap-1.5 pr-5 text-sm font-semibold text-white transition-colors ${
-            isPaid ? (swipe.armed ? 'bg-slate-600' : 'bg-slate-400') : swipe.armed ? 'bg-emerald-600' : 'bg-emerald-400'
+            isPaid ? (swipe.armed ? 'bg-slate-600' : 'bg-slate-400') : swipe.armed ? 'bg-brand-700' : 'bg-brand-500'
           }`}
         >
           {isPaid ? (
@@ -589,7 +651,7 @@ function EntryRow({
       <div
         {...swipe.handlers}
         style={{ transform: swipe.offset ? `translateX(${swipe.offset}px)` : undefined }}
-        className={`relative flex touch-pan-y items-center gap-2 bg-white pr-3 transition-colors hover:bg-slate-50/60 md:gap-0 md:pr-0 ${swipe.dragging ? '' : 'transition-transform duration-200'} ${columns}`}
+        className={`relative flex touch-pan-y items-center gap-2 bg-white pr-3 transition-colors hover:bg-slate-50 md:gap-0 md:pr-0 ${swipe.dragging ? '' : 'transition-transform duration-200'} ${columns}`}
       >
         {/* A linha só mostra os dados; editar e pagar são botões explícitos na coluna de ações. */}
         <div className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-4 md:col-span-4 md:pl-5 md:grid md:min-h-14 md:grid-cols-subgrid md:gap-0 md:py-2">
@@ -599,24 +661,26 @@ function EntryRow({
               className="block min-w-0 [&>.tag]:ml-1.5 [&>.tag]:inline-block [&>.tag]:align-[1px] md:flex md:items-center md:gap-1.5 md:[&>.tag]:ml-0"
               title={entry.description}
             >
-              <span className={`text-[15px] leading-snug break-words md:truncate ${isPaid ? 'text-slate-500' : 'font-medium text-slate-900'}`}>{entry.description}</span>
+              <span className={`text-[15px] leading-snug break-words transition-colors duration-300 md:truncate ${isPaid ? 'text-slate-500' : 'font-medium text-slate-900'}`}>
+                {entry.description}
+              </span>
               {entry.installmentNumber && entry.installmentTotal && (
-                <span className="tag shrink-0 rounded bg-indigo-50 px-1.5 text-xs leading-5 font-semibold text-indigo-700 tabular-nums">
+                <span className={`${tagClass} tabular-nums`}>
                   {entry.installmentNumber}/{entry.installmentTotal}
                 </span>
               )}
-              {entry.recurrenceId && <span className="tag shrink-0 rounded bg-sky-50 px-1.5 text-xs leading-5 font-semibold text-sky-700">fixo</span>}
-              {entry.cardId && <span className="tag shrink-0 rounded bg-violet-50 px-1.5 text-xs leading-5 font-semibold text-violet-700">cartão</span>}
+              {entry.recurrenceId && <span className={tagClass}>fixo</span>}
+              {entry.cardId && <span className={tagClass}>cartão</span>}
               {duplicateOf && (
                 <span
-                  className="tag shrink-0 rounded bg-amber-50 px-1.5 text-xs leading-5 font-semibold text-amber-800 ring-1 ring-amber-200"
+                  className="tag shrink-0 rounded bg-amber-50 px-1.5 text-xs leading-5 font-medium text-amber-800 ring-1 ring-amber-200 ring-inset"
                   title={`Parece repetido. Também no mês: ${duplicateOf.label}. Se não for, use "Não é repetido" no menu ⋯.`}
                 >
                   repetido?
                   <span className="sr-only">. Também no mês: {duplicateOf.label}</span>
                 </span>
               )}
-              {categoryName && <span className="tag shrink-0 rounded bg-teal-50 px-1.5 text-xs leading-5 font-semibold text-teal-800">{categoryName}</span>}
+              {categoryName && <span className={`${tagClass} bg-slate-50 ring-0`}>{categoryName}</span>}
             </span>
             {/* No celular valor, situação e vencimento entram aqui (o nome fica com a largura toda); no desktop têm colunas próprias. */}
             <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500">
@@ -624,20 +688,19 @@ function EntryRow({
                 {isIncome && !isPaid ? '+ ' : ''}
                 {formatCurrency(entry.amount)}
               </span>
-              <span className={`shrink-0 rounded-full px-1.5 font-semibold md:hidden ${situationClass[sit.tone]}`}>{sit.label}</span>
+              <SituationLabel sit={sit} className="md:hidden" />
               {due && !isPaid && <span className="shrink-0 md:hidden">{due}</span>}
               {details && (
                 <span className="flex min-w-0 items-center gap-1.5">
-                  {groupDot && <GroupDot groupId={entry.groupId} size="sm" />}
                   <span className="truncate">{details}</span>
                 </span>
               )}
             </span>
           </span>
 
-          <span className="hidden text-center text-sm text-slate-700 tabular-nums md:block">{due ?? '—'}</span>
-          <span className="hidden text-center md:block">
-            <span className={`rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${situationClass[sit.tone]}`}>{sit.label}</span>
+          <span className="hidden text-center text-sm text-slate-600 tabular-nums md:block">{due ?? '—'}</span>
+          <span className="hidden justify-center text-xs md:flex">
+            <SituationLabel sit={sit} />
           </span>
           <span className={`hidden shrink-0 text-right whitespace-nowrap tabular-nums md:block md:pr-4 ${amountClass}`}>
             {isIncome && !isPaid ? '+ ' : ''}
@@ -728,10 +791,11 @@ function PayButton({ entry, busy, onClick }: { entry: Entry; busy: boolean; onCl
         onClick={onClick}
         disabled={busy}
         aria-label={`Desfazer: marcar ${entry.description} como não ${isIncome ? 'recebido' : 'pago'}`}
-        className="group inline-flex min-h-9 min-w-[4.75rem] items-center justify-center gap-1 rounded-lg bg-emerald-50 px-2.5 text-sm font-semibold text-emerald-700 ring-1 ring-transparent transition-colors hover:bg-white hover:text-slate-600 hover:ring-slate-300 disabled:opacity-60"
+        className="group inline-flex min-h-9 min-w-[4.75rem] items-center justify-center gap-1 rounded-lg px-2.5 text-sm font-medium text-emerald-700 ring-1 ring-transparent transition-colors hover:bg-white hover:text-slate-600 hover:ring-slate-300 disabled:opacity-60"
       >
         <span className="inline-flex items-center gap-1 group-hover:hidden">
-          <CheckIcon className="size-4" /> {done}
+          {/* O visto "salta" ao marcar: a confirmação visível de que o clique pegou. */}
+          <CheckIcon className="size-4 animate-pop" /> {done}
         </span>
         <span className="hidden group-hover:inline">Desfazer</span>
       </button>
@@ -742,9 +806,7 @@ function PayButton({ entry, busy, onClick }: { entry: Entry; busy: boolean; onCl
       onClick={onClick}
       disabled={busy}
       aria-label={`${verb} ${entry.description}`}
-      className={`inline-flex min-h-9 min-w-[4.75rem] items-center justify-center rounded-lg px-2.5 text-sm font-semibold transition-colors disabled:opacity-60 ${
-        entry.status === 'Overdue' ? 'bg-brand-700 text-white hover:bg-brand-800' : 'bg-white text-brand-700 ring-1 ring-brand-700 hover:bg-brand-50'
-      }`}
+      className="inline-flex min-h-9 min-w-[4.75rem] items-center justify-center rounded-lg bg-white px-2.5 text-sm font-semibold text-slate-800 ring-1 ring-slate-300 transition-[color,background-color,box-shadow] duration-200 hover:bg-brand-50 hover:text-brand-800 hover:ring-brand-600 active:scale-[0.97] disabled:opacity-60"
     >
       {busy ? '…' : verb}
     </button>

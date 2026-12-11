@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { Dialog } from '@/components/ui/Dialog'
 import { CheckIcon, ChevronDownIcon, SettingsIcon } from '@/components/ui/icons'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { workspaceRoleLabel, type Workspace } from '@/models/workspace'
@@ -40,133 +41,117 @@ function describe(w: Workspace) {
 }
 
 /**
- * Troca o espaço ativo. Mostra o espaço atual (monograma, nome, papel) e abre uma lista com os demais
- * e o atalho para gerenciar. `compact` é a versão do cabeçalho do celular: só monograma e nome.
+ * Menu lateral (desktop): todos os espaços já à vista, um clique troca. O ativo ganha o mesmo verde da página ativa no menu e mostra
+ * o papel e quantas pessoas; a engrenagem leva para criar, renomear e compartilhar.
  */
-export function WorkspaceSwitcher({ compact = false, className = '' }: { compact?: boolean; className?: string }) {
+export function WorkspaceList({ className = '' }: { className?: string }) {
+  const { workspaces, active, setActiveId } = useWorkspace()
+
+  return (
+    <section aria-labelledby="workspaces-title" className={`border-b border-slate-100 pb-4 ${className}`}>
+      <div className="flex items-center justify-between px-2">
+        <h2 id="workspaces-title" className="text-xs font-medium text-slate-500">
+          Espaços
+        </h2>
+        <Link
+          to="/configuracoes#espacos"
+          aria-label="Gerenciar espaços"
+          title="Gerenciar espaços"
+          className="-mr-1 flex size-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-2 focus-visible:outline-brand-600"
+        >
+          <SettingsIcon className="size-4" />
+        </Link>
+      </div>
+      <ul className="mt-1 max-h-64 space-y-0.5 overflow-y-auto">
+        {workspaces.map((w) => {
+          const on = w.id === active.id
+          return (
+            <li key={w.id}>
+              <button
+                type="button"
+                onClick={() => !on && setActiveId(w.id)}
+                aria-current={on ? 'true' : undefined}
+                title={on ? undefined : `Trocar para ${w.name}`}
+                className={`flex w-full min-w-0 items-center gap-2.5 rounded-xl p-1.5 text-left transition-[background-color,box-shadow] duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${
+                  on ? 'cursor-default bg-brand-50' : 'hover:bg-slate-100'
+                }`}
+              >
+                <WorkspaceMonogram workspace={w} size={on ? 'md' : 'sm'} />
+                <span className="min-w-0 flex-1">
+                  <span className={`block truncate text-sm ${on ? 'font-semibold text-brand-800' : 'font-medium text-slate-600'}`}>{w.name}</span>
+                  {on && <span className="block truncate text-xs text-brand-700/80">{describe(w)}</span>}
+                </span>
+                {on && <CheckIcon className="mr-1 size-4 shrink-0 animate-pop text-brand-700" />}
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
+/**
+ * Cabeçalho do celular: o espaço ativo num botão; tocar abre uma folha de baixo com todos os espaços em linhas
+ * grandes, fáceis de acertar com o polegar. Um toque troca e fecha.
+ */
+export function WorkspaceSwitcher({ className = '' }: { className?: string }) {
   const { workspaces, active, setActiveId } = useWorkspace()
   const [open, setOpen] = useState(false)
-  const [highlight, setHighlight] = useState(0)
-  const rootRef = useRef<HTMLDivElement>(null)
-  const buttonRef = useRef<HTMLButtonElement>(null)
-  const listRef = useRef<HTMLUListElement>(null)
-  const listId = useId()
-
-  useEffect(() => {
-    if (!open) return
-    const onPointer = (e: PointerEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('pointerdown', onPointer)
-    return () => document.removeEventListener('pointerdown', onPointer)
-  }, [open])
-
-  useEffect(() => {
-    if (open) listRef.current?.focus()
-  }, [open])
-
-  function toggle() {
-    setHighlight(Math.max(0, workspaces.findIndex((w) => w.id === active.id)))
-    setOpen((v) => !v)
-  }
 
   function choose(w: Workspace) {
-    setActiveId(w.id)
+    if (w.id !== active.id) setActiveId(w.id)
     setOpen(false)
-    buttonRef.current?.focus()
-  }
-
-  function onListKey(e: KeyboardEvent<HTMLUListElement>) {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault()
-      const step = e.key === 'ArrowDown' ? 1 : -1
-      setHighlight((i) => (i + step + workspaces.length) % workspaces.length)
-    } else if (e.key === 'Home' || e.key === 'End') {
-      e.preventDefault()
-      setHighlight(e.key === 'Home' ? 0 : workspaces.length - 1)
-    } else if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault()
-      const w = workspaces[highlight]
-      if (w) choose(w)
-    } else if (e.key === 'Escape' || e.key === 'Tab') {
-      setOpen(false)
-      if (e.key === 'Escape') buttonRef.current?.focus()
-    }
   }
 
   return (
-    <div ref={rootRef} className={`relative min-w-0 ${className}`}>
+    <div className={`min-w-0 ${className}`}>
       <button
-        ref={buttonRef}
         type="button"
-        onClick={toggle}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-controls={open ? listId : undefined}
+        onClick={() => setOpen(true)}
+        aria-haspopup="dialog"
         aria-label={`Espaço ativo: ${active.name}. Trocar de espaço`}
-        className={`group flex w-full min-w-0 items-center gap-2.5 rounded-xl text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${
-          compact
-            ? 'min-h-10 px-1.5 hover:bg-slate-100'
-            : `p-2 ring-1 ${open ? 'bg-slate-50 ring-slate-300' : 'bg-white ring-slate-200 hover:bg-slate-50 hover:ring-slate-300'}`
-        }`}
+        className="group flex min-h-10 w-full min-w-0 items-center gap-2.5 rounded-xl px-1.5 text-left transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
       >
-        <WorkspaceMonogram workspace={active} size={compact ? 'sm' : 'md'} />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-semibold text-slate-900">{active.name}</span>
-          {!compact && <span className="block truncate text-xs text-slate-500">{describe(active)}</span>}
-        </span>
-        <ChevronDownIcon className={`size-4 shrink-0 text-slate-400 transition-transform duration-200 group-hover:text-slate-600 ${open ? 'rotate-180' : ''}`} />
+        <WorkspaceMonogram workspace={active} size="sm" />
+        <span className="block min-w-0 flex-1 truncate text-sm font-semibold text-slate-900">{active.name}</span>
+        <ChevronDownIcon className="size-4 shrink-0 text-slate-400 group-hover:text-slate-600" />
       </button>
 
-      {open && (
-        <div
-          className={`absolute z-30 mt-1.5 overflow-hidden rounded-xl bg-white shadow-lg shadow-slate-900/10 ring-1 ring-slate-200 ${
-            compact ? 'left-0 w-72 max-w-[calc(100vw-2rem)]' : 'inset-x-0'
-          }`}
-        >
-          <p className="px-3 pt-2.5 pb-1 text-xs font-medium text-slate-500">Seus espaços</p>
-          <ul
-            ref={listRef}
-            id={listId}
-            role="listbox"
-            tabIndex={-1}
-            aria-label="Espaços"
-            aria-activedescendant={`${listId}-${highlight}`}
-            onKeyDown={onListKey}
-            className="max-h-72 overflow-y-auto px-1.5 pb-1.5 outline-none"
-          >
-            {workspaces.map((w, i) => {
-              const selected = w.id === active.id
-              return (
-                <li
-                  key={w.id}
-                  id={`${listId}-${i}`}
-                  role="option"
-                  aria-selected={selected}
+      <Dialog open={open} title="Trocar de espaço" onClose={() => setOpen(false)}>
+        <ul className="-mx-2 space-y-1">
+          {workspaces.map((w) => {
+            const on = w.id === active.id
+            return (
+              <li key={w.id}>
+                <button
+                  type="button"
                   onClick={() => choose(w)}
-                  onPointerMove={() => setHighlight(i)}
-                  className={`flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg px-1.5 py-1.5 ${i === highlight ? 'bg-slate-100' : ''}`}
+                  aria-current={on ? 'true' : undefined}
+                  className={`flex min-h-14 w-full min-w-0 items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors active:scale-[0.99] ${
+                    on ? 'bg-brand-50 ring-1 ring-brand-200' : 'hover:bg-slate-50 active:bg-slate-100'
+                  }`}
                 >
-                  <WorkspaceMonogram workspace={w} size="sm" />
+                  <WorkspaceMonogram workspace={w} />
                   <span className="min-w-0 flex-1">
-                    <span className={`block truncate text-sm ${selected ? 'font-semibold text-slate-900' : 'font-medium text-slate-700'}`}>{w.name}</span>
+                    <span className={`block truncate ${on ? 'font-semibold text-brand-900' : 'font-medium text-slate-900'}`}>{w.name}</span>
                     <span className="block truncate text-xs text-slate-500">{describe(w)}</span>
                   </span>
-                  {selected && <CheckIcon className="size-4 shrink-0 text-brand-700" />}
-                </li>
-              )
-            })}
-          </ul>
-          <Link
-            to="/configuracoes#espacos"
-            onClick={() => setOpen(false)}
-            className="flex min-h-11 items-center gap-2.5 border-t border-slate-100 px-3 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900"
-          >
-            <SettingsIcon className="size-4 text-slate-400" />
-            Gerenciar espaços
-          </Link>
-        </div>
-      )}
+                  {on && <CheckIcon className="size-5 shrink-0 text-brand-700" />}
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+        <Link
+          to="/configuracoes#espacos"
+          onClick={() => setOpen(false)}
+          className="mt-3 flex min-h-12 items-center justify-center gap-2 rounded-xl text-sm font-medium text-slate-600 ring-1 ring-slate-200 transition-colors hover:bg-slate-50 hover:text-slate-900"
+        >
+          <SettingsIcon className="size-4 text-slate-400" />
+          Gerenciar espaços
+        </Link>
+      </Dialog>
     </div>
   )
 }

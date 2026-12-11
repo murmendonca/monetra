@@ -1,7 +1,7 @@
-@import "tailwindcss";
+@import 'tailwindcss';
 
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --color-brand-50: #f0fdfa;
   --color-brand-100: #ccfbf1;
   --color-brand-200: #99f6e4;
@@ -17,10 +17,10 @@
 /* O Tailwind v4 tirou a mãozinha dos botões; tudo que é clicável volta a mostrá-la. */
 @layer base {
   button:not(:disabled),
-  [role="button"]:not([aria-disabled="true"]),
+  [role='button']:not([aria-disabled='true']),
   select:not(:disabled),
   label[for],
-  label:has(input[type="radio"], input[type="checkbox"]),
+  label:has(input[type='radio'], input[type='checkbox']),
   summary {
     cursor: pointer;
   }
@@ -29,7 +29,9 @@
   }
 }
 
-html, body, #root {
+html,
+body,
+#root {
   height: 100%;
 }
 
@@ -52,4 +54,57 @@ body {
 
 :focus-visible {
   outline-color: var(--color-brand-600);
+}
+
+/* Movimento: curto e com saída suave (ease-out expo). Quem pede menos movimento no sistema não vê nenhum. */
+@theme {
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-rise: rise 360ms var(--ease-out-expo) both;
+  --animate-fade: fade 220ms var(--ease-out-expo) both;
+  --animate-pop: pop 320ms var(--ease-out-expo) both;
+  --animate-grow: grow 900ms var(--ease-out-expo) both;
+  --animate-grow-y: grow-y 800ms var(--ease-out-expo) both;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+
+@keyframes grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes grow-y {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 1ms !important;
+  }
 }

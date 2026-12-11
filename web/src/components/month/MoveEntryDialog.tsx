@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { Alert } from '@/components/ui/Alert'
 import { CardIcon } from '@/components/ui/icons'
-import { GroupDot } from '@/components/ui/GroupDot'
 import { formatCurrency } from '@/lib/format'
 import type { Entry, Group } from '@/models/month'
 
@@ -74,7 +73,6 @@ export function MoveEntryDialog({ entry, groups, bills, busy, error, onMove }: P
             {targets.map((g) => (
               <li key={g.id}>
                 <button type="button" disabled={busy} onClick={() => onMove({ type: 'group', groupId: g.id, scope })} className={optionClass}>
-                  <GroupDot groupId={g.id} />
                   {g.name}
                 </button>
               </li>

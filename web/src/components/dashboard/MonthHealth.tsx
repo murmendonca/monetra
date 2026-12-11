@@ -3,23 +3,23 @@ import { ChevronRightIcon } from '@/components/ui/icons'
 import { useDashboard } from '@/hooks/useDashboard'
 import { useMonth } from '@/hooks/useMonth'
 import { formatCurrency, monthLabel, shiftMonth } from '@/lib/format'
-import { InsightList, StatusBanner, ValueRow, type Insight } from './Insights'
-import { Panel } from './Panel'
+import { Meter, MiniStat } from './Insights'
+import { Panel, Tag } from './Panel'
 
 /** Abaixo dessa diferença, o gasto do mês conta como "igual à média". */
 const SAME_AS_AVERAGE = 0.05
 const HISTORY_MONTHS = 6
 
-/** "Como estou neste mês?": um veredito, quanto entra, sai e sobra, e se as contas estão sendo pagas em dia. */
+/** O mês atual em números: o veredito numa etiqueta, a sobra, entradas contra gastos e quanto já foi pago. */
 export function MonthHealth({ workspaceId, year, month }: { workspaceId: number; year: number; month: number }) {
   const { data: view, isLoading } = useMonth(workspaceId, year, month)
   const from = shiftMonth(year, month, -HISTORY_MONTHS)
   const to = shiftMonth(year, month, -1)
   const history = useDashboard(workspaceId, { fromYear: from.year, fromMonth: from.month, toYear: to.year, toMonth: to.month })
+  const name = monthLabel(year, month).split(' ')[0]
 
-  const link = `/mes/${year}/${month}`
   const seeMonth = (
-    <Link to={link} className="flex min-h-11 items-center gap-0.5 rounded-lg px-2 text-sm font-semibold text-brand-700 hover:bg-brand-50">
+    <Link to={`/mes/${year}/${month}`} className="flex min-h-11 items-center gap-0.5 rounded-lg px-2 text-sm font-semibold text-brand-700 hover:bg-brand-50">
       Ver mês <ChevronRightIcon className="size-4" />
     </Link>
   )
@@ -29,106 +29,102 @@ export function MonthHealth({ workspaceId, year, month }: { workspaceId: number;
   const detail = view?.detail
   if (!detail) {
     return (
-      <Panel title={`Como está ${monthLabel(year, month).split(' ')[0].toLowerCase()}`} description="Mês atual" actions={seeMonth}>
-        <p className="text-sm text-slate-500">Este mês ainda não foi aberto. Abra para os fixos e parcelas entrarem.</p>
+      <Panel title={name} actions={seeMonth}>
+        <p className="text-sm text-slate-500">Mês ainda não aberto.</p>
       </Panel>
     )
   }
 
   const { summary } = detail
   const toPay = summary.pendingExpense + summary.overdueExpense
-  const paidShare = summary.totalExpense > 0 ? summary.paidExpense / summary.totalExpense : 0
-
   const status =
-    summary.overdueCount > 0
-      ? {
-          tone: 'danger' as const,
-          title: summary.overdueCount === 1 ? '1 conta atrasada' : `${summary.overdueCount} contas atrasadas`,
-          text: `${formatCurrency(summary.overdueExpense)} já venceu. Vale pagar logo para evitar juros e multa.`,
-        }
-      : summary.balance < 0
-        ? { tone: 'warning' as const, title: 'Gastos maiores que as entradas', text: `Faltam ${formatCurrency(-summary.balance)} para fechar o mês no azul.` }
-        : toPay === 0 && summary.totalExpense > 0
-          ? { tone: 'success' as const, title: 'Tudo pago', text: `As contas do mês estão quitadas. Sobra prevista de ${formatCurrency(summary.balance)}.` }
-          : { tone: 'success' as const, title: 'Tudo em dia', text: `Nenhuma conta atrasada. Sobra prevista de ${formatCurrency(summary.balance)}.` }
-
-  const insights: Insight[] = []
-
-  // Pontualidade: das contas já pagas que têm vencimento, quantas foram pagas até o dia.
-  const paid = detail.entries.filter((e) => e.kind === 'Expense' && e.status === 'Paid' && e.dueDate && e.paidOn)
-  if (paid.length > 0) {
-    const late = paid.filter((e) => e.paidOn! > e.dueDate!).length
-    insights.push({
-      key: 'on-time',
-      tone: late === 0 ? 'success' : 'warning',
-      text:
-        late === 0
-          ? `${paid.length === 1 ? 'A conta paga foi paga' : `As ${paid.length} contas pagas foram pagas`} em dia.`
-          : `${paid.length - late} de ${paid.length} contas pagas em dia; ${late === 1 ? '1 foi paga' : `${late} foram pagas`} depois do vencimento.`,
-    })
-  }
-
-  // Comparação com a média dos meses anteriores que têm lançamentos.
-  const previous = history.data?.months.filter((m) => m.hasData && m.expense > 0) ?? []
-  if (previous.length > 0) {
-    const average = previous.reduce((s, m) => s + m.expense, 0) / previous.length
-    const diff = (summary.totalExpense - average) / average
-    const base = `média de ${formatCurrency(average)} ${previous.length === 1 ? 'do mês anterior' : `dos últimos ${previous.length} meses`}`
-    insights.push(
-      Math.abs(diff) < SAME_AS_AVERAGE
-        ? { key: 'average', tone: 'neutral', text: `Gastos no mesmo nível da ${base}.` }
-        : {
-            key: 'average',
-            tone: diff > 0 ? 'warning' : 'success',
-            text: (
-              <>
-                Gastos{' '}
-                <strong className="font-semibold">
-                  {Math.round(Math.abs(diff) * 100)}% {diff > 0 ? 'acima' : 'abaixo'}
-                </strong>{' '}
-                da {base}.
-              </>
-            ),
-          },
+    summary.overdueCount > 0 ? (
+      <Tag tone="bad">{summary.overdueCount === 1 ? '1 atrasada' : `${summary.overdueCount} atrasadas`}</Tag>
+    ) : summary.balance < 0 ? (
+      <Tag tone="warn">no vermelho</Tag>
+    ) : toPay === 0 && summary.totalExpense > 0 ? (
+      <Tag tone="good">tudo pago</Tag>
+    ) : (
+      <Tag tone="good">em dia</Tag>
     )
-  }
+
+  // Pontualidade: das contas pagas com vencimento, quantas foram pagas até o dia.
+  const paid = detail.entries.filter((e) => e.kind === 'Expense' && e.status === 'Paid' && e.dueDate && e.paidOn)
+  const onTime = paid.filter((e) => e.paidOn! <= e.dueDate!).length
+
+  // Gastos contra a média dos meses anteriores com lançamentos.
+  const previous = history.data?.months.filter((m) => m.hasData && m.expense > 0) ?? []
+  const average = previous.length > 0 ? previous.reduce((s, m) => s + m.expense, 0) / previous.length : null
+  const diff = average ? (summary.totalExpense - average) / average : null
 
   const toReceive = summary.totalIncome - summary.receivedIncome
-  if (toReceive > 0) insights.push({ key: 'income', tone: 'neutral', text: `${formatCurrency(toReceive)} de entradas ainda a receber.` })
+  const scale = Math.max(summary.totalIncome, summary.totalExpense)
+  const paidShare = summary.totalExpense > 0 ? summary.paidExpense / summary.totalExpense : 0
 
   return (
-    <Panel title={`Como está ${monthLabel(year, month).split(' ')[0].toLowerCase()}`} description="Mês atual" actions={seeMonth}>
-      <StatusBanner tone={status.tone} title={status.title}>
-        {status.text}
-      </StatusBanner>
+    <Panel title={name} meta={status} actions={seeMonth}>
+      <dl>
+        <dt className="text-xs font-medium text-slate-500">Sobra prevista</dt>
+        <dd className={`mt-0.5 text-3xl font-semibold tracking-tight tabular-nums ${summary.balance < 0 ? 'text-red-700' : 'text-slate-900'}`}>
+          {formatCurrency(summary.balance)}
+        </dd>
+      </dl>
 
-      <dl className="mt-3 divide-y divide-slate-100">
-        <ValueRow label="Entradas" value={formatCurrency(summary.totalIncome)} />
-        <ValueRow label="Gastos" value={formatCurrency(summary.totalExpense)} />
-        <ValueRow label="Sobra prevista" value={formatCurrency(summary.balance)} strong tone={summary.balance < 0 ? 'negative' : 'positive'} />
+      <dl className="mt-4 space-y-3">
+        <div>
+          <div className="flex items-baseline justify-between text-sm">
+            <dt className="text-slate-600">Entradas</dt>
+            <dd className="font-semibold text-slate-900 tabular-nums">{formatCurrency(summary.totalIncome)}</dd>
+          </div>
+          <div className="mt-1.5">
+            <Meter value={summary.totalIncome} max={scale} color="var(--color-brand-600)" />
+          </div>
+        </div>
+        <div>
+          <div className="flex items-baseline justify-between text-sm">
+            <dt className="text-slate-600">Gastos</dt>
+            <dd className="font-semibold text-slate-900 tabular-nums">{formatCurrency(summary.totalExpense)}</dd>
+          </div>
+          <div className="mt-1.5">
+            <Meter value={summary.totalExpense} max={scale} color="var(--color-viz-expense)" />
+          </div>
+        </div>
       </dl>
 
       {summary.totalExpense > 0 && (
-        <div className="mt-2">
-          <div className="flex items-baseline justify-between gap-3 text-xs text-slate-500">
-            <span>
-              Pago <strong className="font-semibold text-slate-700 tabular-nums">{formatCurrency(summary.paidExpense)}</strong> de{' '}
-              <span className="tabular-nums">{formatCurrency(summary.totalExpense)}</span>
+        <div className="mt-5">
+          <div className="flex items-baseline justify-between text-xs text-slate-500">
+            <span>Pagamento dos gastos</span>
+            <span className="tabular-nums">
+              <span className="font-semibold text-slate-700">{formatCurrency(summary.paidExpense)}</span> pago
             </span>
-            <span className="tabular-nums">{Math.round(paidShare * 100)}%</span>
           </div>
-          <div className="mt-1.5 flex h-2 overflow-hidden rounded-full bg-slate-100" aria-hidden>
-            <div className="bg-emerald-500" style={{ width: `${paidShare * 100}%` }} />
-            {summary.overdueExpense > 0 && <div className="bg-red-500" style={{ width: `${(summary.overdueExpense / summary.totalExpense) * 100}%` }} />}
+          {/* Pago, atrasado e o resto, numa barra só com 2px entre as partes. */}
+          <div className="mt-1.5 flex h-2 gap-0.5 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
+            <span className="h-full origin-left animate-grow rounded-l-full bg-brand-600" style={{ width: `${paidShare * 100}%` }} />
+            {summary.overdueExpense > 0 && (
+              <span className="h-full origin-left animate-grow bg-red-500" style={{ width: `${(summary.overdueExpense / summary.totalExpense) * 100}%` }} />
+            )}
           </div>
         </div>
       )}
 
-      {insights.length > 0 && (
-        <div className="mt-5 border-t border-slate-100 pt-4">
-          <InsightList items={insights} />
-        </div>
-      )}
+      <dl className="mt-5 grid grid-cols-3 gap-2">
+        <MiniStat label="Pago" value={`${Math.round(paidShare * 100)}%`} tone={paidShare >= 1 ? 'good' : undefined} />
+        {paid.length > 0 ? (
+          <MiniStat label="Pagas em dia" value={`${onTime}/${paid.length}`} tone={onTime === paid.length ? 'good' : 'warn'} />
+        ) : (
+          <MiniStat label="Pagas em dia" value="—" />
+        )}
+        {diff !== null && Math.abs(diff) >= SAME_AS_AVERAGE ? (
+          <MiniStat label={`vs média ${previous.length}m`} value={`${diff > 0 ? '+' : '−'}${Math.round(Math.abs(diff) * 100)}%`} tone={diff > 0 ? 'bad' : 'good'} />
+        ) : diff !== null ? (
+          <MiniStat label={`vs média ${previous.length}m`} value="na média" />
+        ) : (
+          <MiniStat label="A receber" value={formatCurrency(toReceive)} />
+        )}
+      </dl>
+      {toReceive > 0 && diff !== null && <p className="mt-2 text-xs text-slate-500 tabular-nums">{formatCurrency(toReceive)} a receber</p>}
     </Panel>
   )
 }

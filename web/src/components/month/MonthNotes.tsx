@@ -27,25 +27,20 @@ export function MonthNotes({ monthId, notes, readOnly, actions }: MonthNotesProp
   }
 
   return (
-    <section aria-labelledby="month-notes-title" className="overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-slate-200">
+    <section aria-labelledby="month-notes-title" className="overflow-hidden rounded-xl bg-white ring-1 ring-slate-200/80">
       <header className="flex min-h-14 items-center justify-between gap-3 border-b border-slate-100 py-2 pr-2 pl-4">
         <h2 id="month-notes-title" className="font-semibold text-slate-900">
           Anotações {notes.length > 0 && <span className="font-normal text-slate-400 tabular-nums">{notes.length}</span>}
         </h2>
         {!readOnly && (
-          <button
-            onClick={() => open()}
-            className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-brand-700 hover:bg-brand-50"
-          >
+          <button onClick={() => open()} className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-brand-700 hover:bg-brand-50">
             <PlusIcon className="size-4" /> Nova
           </button>
         )}
       </header>
 
       {notes.length === 0 ? (
-        <p className="px-4 py-5 text-sm text-slate-500">
-          {readOnly ? 'Nenhuma anotação neste mês.' : 'Lembretes, simulações, combinados: cada assunto numa anotação.'}
-        </p>
+        <p className="px-4 py-5 text-sm text-slate-500">{readOnly ? 'Nenhuma anotação neste mês.' : 'Lembretes, simulações, combinados: cada assunto numa anotação.'}</p>
       ) : (
         // Cada anotação como um bilhete amarelo, como um post-it colado no mês.
         <ul className="space-y-2 p-3">
@@ -57,9 +52,7 @@ export function MonthNotes({ monthId, notes, readOnly, actions }: MonthNotesProp
                 className="block w-full rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-left transition-colors enabled:hover:border-amber-300 enabled:hover:bg-amber-100/70 disabled:cursor-default"
               >
                 {note.title && <span className="block truncate text-sm font-semibold text-slate-900">{note.title}</span>}
-                <span className={`line-clamp-4 whitespace-pre-line text-sm leading-relaxed ${note.title ? 'mt-0.5 text-slate-700' : 'text-slate-800'}`}>
-                  {note.content}
-                </span>
+                <span className={`line-clamp-4 whitespace-pre-line text-sm leading-relaxed ${note.title ? 'mt-0.5 text-slate-700' : 'text-slate-800'}`}>{note.content}</span>
               </button>
             </li>
           ))}
@@ -73,14 +66,11 @@ export function MonthNotes({ monthId, notes, readOnly, actions }: MonthNotesProp
             saving={actions.saveNote.isPending}
             deleting={actions.deleteNote.isPending}
             error={actions.saveNote.error?.message ?? actions.deleteNote.error?.message}
-            onSave={(input) =>
-              actions.saveNote.mutate({ monthId, noteId: editing.note?.id, input }, { onSuccess: () => setEditing(null) })
-            }
+            onSave={(input) => actions.saveNote.mutate({ monthId, noteId: editing.note?.id, input }, { onSuccess: () => setEditing(null) })}
             onDelete={
               editing.note
                 ? () => {
-                    if (window.confirm('Excluir esta anotação?'))
-                      actions.deleteNote.mutate({ monthId, noteId: editing.note!.id }, { onSuccess: () => setEditing(null) })
+                    if (window.confirm('Excluir esta anotação?')) actions.deleteNote.mutate({ monthId, noteId: editing.note!.id }, { onSuccess: () => setEditing(null) })
                   }
                 : undefined
             }

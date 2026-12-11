@@ -6,7 +6,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { ToastProvider } from '@/contexts/ToastProvider'
 import { WorkspaceProvider } from '@/contexts/WorkspaceProvider'
 import { useWorkspace } from '@/hooks/useWorkspace'
-import { WorkspaceSwitcher } from './WorkspaceSwitcher'
+import { WorkspaceList, WorkspaceSwitcher } from './WorkspaceSwitcher'
 
 interface NavItem {
   to: string
@@ -29,7 +29,7 @@ function useIsActive() {
   return (item: NavItem) => (item.exact ? pathname === item.match : pathname.startsWith(item.match))
 }
 
-/** Desktop: menu fixo à esquerda, com o espaço ativo no topo e a conta embaixo. */
+/** Desktop: menu fixo à esquerda, com a lista de espaços no topo e a conta embaixo. */
 function Sidebar() {
   const { signOut } = useAuth()
   const { me } = useWorkspace()
@@ -38,13 +38,17 @@ function Sidebar() {
 
   return (
     <aside className="fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r border-slate-200 bg-white px-3 pt-5 pb-3 lg:flex">
-      <Link to="/" aria-label="Monetra, ir para o início" className="self-start rounded-lg px-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">
+      <Link
+        to="/"
+        aria-label="Monetra, ir para o início"
+        className="self-start rounded-lg px-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+      >
         <Logo size="sm" />
       </Link>
 
-      <WorkspaceSwitcher className="mt-6" />
+      <WorkspaceList className="mt-6" />
 
-      <nav className="mt-6 flex flex-col gap-0.5" aria-label="Principal">
+      <nav className="mt-4 flex flex-col gap-0.5" aria-label="Principal">
         {navItems.map((item) => {
           const on = isActive(item)
           const Icon = item.icon
@@ -97,7 +101,7 @@ function MobileHeader() {
           <LogoMark className="size-8" />
         </Link>
         <span className="h-6 w-px shrink-0 bg-slate-200" aria-hidden="true" />
-        <WorkspaceSwitcher compact className="flex-1 sm:max-w-64 sm:flex-none" />
+        <WorkspaceSwitcher className="flex-1 sm:max-w-64 sm:flex-none" />
         <button
           onClick={signOut}
           aria-label="Sair"

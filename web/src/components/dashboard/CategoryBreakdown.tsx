@@ -16,30 +16,29 @@ export function CategoryBreakdown({ categories }: { categories: DashboardCategor
   const onlyUncategorized = categories.length > 0 && categories.every((c) => c.categoryId === null)
 
   return (
-    <Panel title="Gastos por categoria" description="Faturas de cartão entram divididas pelas compras.">
+    <Panel title="Por categoria">
       {categories.length === 0 ? (
-        <p className="text-sm text-slate-500">Nenhum gasto no período.</p>
+        <p className="text-sm text-slate-500">Sem gastos.</p>
       ) : (
         <>
-          {onlyUncategorized && (
-            <p className="mb-3 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
-              Nenhum gasto tem categoria ainda. Escolha uma ao lançar ou editar, ou cadastre as suas em Configurações.
-            </p>
-          )}
+          {onlyUncategorized && <p className="mb-3 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">Nenhum gasto com categoria ainda.</p>}
           <ul className="grid gap-x-8 lg:grid-cols-2">
             {items.map((c) => {
               const none = c.categoryId === null
               return (
                 <li key={c.categoryId ?? 'none'} className="border-b border-slate-100 py-3">
                   <div className="flex items-baseline justify-between gap-3 text-sm">
-                    <span className={`truncate font-medium ${none ? 'text-slate-500' : 'text-slate-900'}`}>{c.name}</span>
+                    <span className={`truncate ${none ? 'text-slate-500' : 'text-slate-700'}`}>{c.name}</span>
                     <span className="shrink-0 tabular-nums">
                       <span className="mr-2 text-xs text-slate-500">{formatPercent(c.share)}</span>
                       <span className="font-semibold text-slate-900">{formatCurrency(c.total)}</span>
                     </span>
                   </div>
-                  <div className="mt-2 h-2 rounded-r-full bg-slate-100">
-                    <div className="h-2 rounded-r-full" style={{ width: `${max ? (c.total / max) * 100 : 0}%`, backgroundColor: none ? '#cbd5e1' : 'var(--color-viz-expense)' }} />
+                  <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100">
+                    <div
+                      className="h-2 origin-left animate-grow rounded-full"
+                      style={{ width: `${max ? (c.total / max) * 100 : 0}%`, backgroundColor: none ? '#cbd5e1' : 'var(--color-viz-expense)' }}
+                    />
                   </div>
                 </li>
               )

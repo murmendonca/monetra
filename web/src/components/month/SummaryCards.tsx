@@ -1,73 +1,135 @@
 import type { ReactNode } from 'react'
+import { useCountUp } from '@/hooks/useCountUp'
 import { formatCurrency } from '@/lib/format'
 import type { MonthSummary } from '@/models/month'
 
 const pct = (value: number, total: number) => (total > 0 ? Math.min(100, (value / total) * 100) : 0)
 
-/** Barra do quanto já foi pago (ou recebido), com o percentual ao lado: no celular o texto de baixo ocupa a largura toda. */
-function Track({ done, overdue = 0, total, label }: { done: number; overdue?: number; total: number; label: string }) {
+type Tone = 'plain' | 'good' | 'bad'
+
+/** Ao passar o mouse o bloco sobe um pouco e ganha sombra. Cada indicador é um bloco próprio, como os grupos da lista: o saldo ganha o mesmo fundo verde (ou vermelho) dos cabeçalhos. */
+const toneCard: Record<Tone, string> = {
+  plain: 'bg-white ring-slate-200/80 hover:ring-slate-300',
+  good: 'bg-brand-50 ring-brand-200 hover:ring-brand-300',
+  bad: 'bg-red-50 ring-red-200 hover:ring-red-300',
+}
+const toneLabel: Record<Tone, string> = { plain: 'text-slate-500', good: 'text-brand-800', bad: 'text-red-800' }
+const toneValue: Record<Tone, string> = { plain: 'text-slate-900', good: 'text-brand-900', bad: 'text-red-700' }
+
+interface Bar {
+  done: number
+  overdue?: number
+  total: number
+  label: string
+}
+
+/** Linha fina colada na base do bloco, igual à dos cabeçalhos de grupo: verde o que já foi, vermelho o atrasado. */
+function EdgeBar({ done, overdue = 0, total, label }: Bar) {
   return (
-    <div className="mt-2 flex items-center gap-2">
-      <div className="flex h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-slate-100" role="img" aria-label={label}>
-        <div className="bg-emerald-500 transition-[width] duration-500 ease-out" style={{ width: `${pct(done, total)}%` }} />
-        {overdue > 0 && <div className="bg-red-500" style={{ width: `${pct(overdue, total)}%` }} />}
-      </div>
-      {total > 0 && (
-        <span aria-hidden="true" className="shrink-0 text-xs font-semibold text-slate-600 tabular-nums">
-          {Math.round(pct(done, total))}%
-        </span>
-      )}
+    <div className="absolute inset-x-0 bottom-0 flex h-[3px] bg-brand-100" role="img" aria-label={label}>
+      <span className="origin-left animate-grow bg-brand-500 transition-[width] duration-700 ease-(--ease-out-expo)" style={{ width: `${pct(done, total)}%` }} />
+      {overdue > 0 && <span className="origin-left animate-grow bg-red-400 [animation-delay:120ms]" style={{ width: `${pct(overdue, total)}%` }} />}
     </div>
   )
 }
 
-function Kpi({ label, value, valueClass = 'text-slate-900', children }: { label: string; value: number; valueClass?: string; children?: ReactNode }) {
+function Kpi({ label, value, tone = 'plain', badge, bar, children }: { label: string; value: number; tone?: Tone; badge?: ReactNode; bar?: Bar; children?: ReactNode }) {
+  const shown = useCountUp(value)
   return (
-    <div className="min-w-0 p-3.5 sm:p-4">
-      <dt className="text-xs font-medium text-slate-500 sm:text-[13px]">{label}</dt>
-      <dd className={`mt-0.5 text-lg font-bold tracking-tight whitespace-nowrap tabular-nums sm:text-2xl ${valueClass}`}>{formatCurrency(value)}</dd>
-      {children}
+    <div
+      className={`relative flex min-w-0 flex-col overflow-hidden rounded-xl p-3.5 ring-1 transition-[transform,box-shadow] duration-300 ease-(--ease-out-expo) hover:-translate-y-0.5 hover:shadow-[0_8px_20px_-8px_rgb(15_23_42/0.18)] sm:p-4 ${toneCard[tone]} ${bar ? 'pb-4 sm:pb-5' : ''}`}
+    >
+      <dt className={`flex items-start justify-between gap-2 text-xs font-medium sm:text-[13px] ${toneLabel[tone]}`}>
+        <span className="min-w-0">{label}</span>
+        {badge}
+      </dt>
+      <dd className={`mt-1.5 text-lg font-semibold tracking-tight whitespace-nowrap tabular-nums sm:text-2xl ${toneValue[tone]}`}>
+        {/* O leitor de tela lê só o valor final; os números que correm são visuais. */}
+        <span className="sr-only">{formatCurrency(value)}</span>
+        <span aria-hidden="true">{formatCurrency(shown)}</span>
+      </dd>
+      <dd className="mt-1 space-y-0.5 text-xs text-slate-600 tabular-nums">{children}</dd>
+      {bar && <EdgeBar {...bar} />}
     </div>
   )
 }
 
-/** Embaixo da barra: quanto já foi pago (ou recebido). */
+/** Percentual no canto do bloco; vira verde quando chega a 100%. */
+function Percent({ value, total }: { value: number; total: number }) {
+  if (total === 0) return null
+  const full = value >= total
+  return (
+    <span
+      aria-hidden="true"
+      className={`shrink-0 rounded-full px-1.5 text-[11px] leading-5 font-semibold tabular-nums ${full ? 'bg-brand-100 text-brand-800' : 'bg-slate-100 text-slate-600'}`}
+    >
+      {Math.round(pct(value, total))}%
+    </span>
+  )
+}
+
+/** Quanto já foi pago (ou recebido). */
 function Progress({ total, value, verb }: { total: number; value: number; verb: string }) {
-  if (total === 0) return <p className="mt-1 text-xs text-slate-500">nada lançado</p>
-  if (value >= total) return <p className="mt-1 text-xs font-semibold text-emerald-700">tudo {verb}</p>
+  if (total === 0) return <p>nada lançado</p>
+  if (value >= total) return <p className="font-medium text-brand-700">tudo {verb}</p>
   return (
-    <p className="mt-1 text-xs text-slate-500 tabular-nums">
-      <span className={value > 0 ? 'font-semibold text-emerald-700' : ''}>{formatCurrency(value)}</span> já {verb}
+    <p>
+      <span className="font-medium text-slate-800">{formatCurrency(value)}</span> já {verb}
     </p>
   )
 }
 
-/** Faixa de 4 indicadores: entradas, saídas, saldo previsto e quanto falta pagar (com o quanto já foi pago). */
+/** Quatro blocos: entradas, saídas, saldo previsto (em destaque) e quanto falta pagar. */
 export function SummaryCards({ summary }: { summary: MonthSummary }) {
   const toPay = Math.max(0, summary.totalExpense - summary.paidExpense)
+  const spentShare = summary.totalIncome > 0 ? Math.round((summary.totalExpense / summary.totalIncome) * 100) : null
 
   return (
-    <section aria-label="Resumo do mês" className="overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-slate-200">
-      <dl className="grid grid-cols-2 divide-slate-100 lg:grid-cols-4 lg:divide-x [&>*:nth-child(-n+2)]:border-b [&>*:nth-child(-n+2)]:border-slate-100 lg:[&>*:nth-child(-n+2)]:border-b-0 [&>*:nth-child(odd)]:border-r [&>*:nth-child(odd)]:border-slate-100 lg:[&>*:nth-child(odd)]:border-r-0">
-        <Kpi label="Entradas" value={summary.totalIncome}>
-          <Track done={summary.receivedIncome} total={summary.totalIncome} label={`${formatCurrency(summary.receivedIncome)} recebido de ${formatCurrency(summary.totalIncome)}`} />
+    <section aria-label="Resumo do mês">
+      <dl className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+        <Kpi
+          label="Entradas"
+          value={summary.totalIncome}
+          badge={<Percent value={summary.receivedIncome} total={summary.totalIncome} />}
+          bar={
+            summary.totalIncome > 0
+              ? { done: summary.receivedIncome, total: summary.totalIncome, label: `${formatCurrency(summary.receivedIncome)} recebido de ${formatCurrency(summary.totalIncome)}` }
+              : undefined
+          }
+        >
           <Progress total={summary.totalIncome} value={summary.receivedIncome} verb="recebido" />
         </Kpi>
+
         <Kpi label="Saídas" value={summary.totalExpense}>
-          <p className="mt-1.5 text-xs text-slate-500">total do mês</p>
+          {spentShare === null ? <p>total do mês</p> : <p className={spentShare > 100 ? 'font-medium text-red-700' : ''}>{spentShare}% das entradas</p>}
         </Kpi>
-        <Kpi label="Saldo previsto" value={summary.balance} valueClass={summary.balance < 0 ? 'text-red-700' : 'text-emerald-700'}>
-          <p className="mt-1.5 text-xs text-slate-500">entradas menos saídas</p>
+
+        <Kpi label="Saldo previsto" value={summary.balance} tone={summary.balance < 0 ? 'bad' : 'good'}>
+          <p>entradas menos saídas</p>
         </Kpi>
-        <Kpi label="Falta pagar este mês" value={toPay} valueClass={summary.overdueExpense > 0 ? 'text-red-700' : 'text-slate-900'}>
-          <Track
-            done={summary.paidExpense}
-            overdue={summary.overdueExpense}
-            total={summary.totalExpense}
-            label={`${formatCurrency(summary.paidExpense)} pago de ${formatCurrency(summary.totalExpense)}`}
-          />
+
+        <Kpi
+          label="Falta pagar este mês"
+          value={toPay}
+          badge={<Percent value={summary.paidExpense} total={summary.totalExpense} />}
+          bar={
+            summary.totalExpense > 0
+              ? {
+                  done: summary.paidExpense,
+                  overdue: summary.overdueExpense,
+                  total: summary.totalExpense,
+                  label: `${formatCurrency(summary.paidExpense)} pago de ${formatCurrency(summary.totalExpense)}`,
+                }
+              : undefined
+          }
+        >
           <Progress total={summary.totalExpense} value={summary.paidExpense} verb="pago" />
-          {summary.overdueExpense > 0 && <p className="mt-0.5 text-xs font-semibold text-red-700">{formatCurrency(summary.overdueExpense)} em atraso</p>}
+          {summary.overdueExpense > 0 && (
+            <p className="flex items-start gap-1.5 font-medium text-red-700">
+              <span aria-hidden="true" className="mt-[5px] size-1.5 shrink-0 rounded-full bg-red-500" />
+              {formatCurrency(summary.overdueExpense)} em atraso
+            </p>
+          )}
         </Kpi>
       </dl>
     </section>

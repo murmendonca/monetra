@@ -20,7 +20,7 @@ export function UpcomingDue({ entries, readOnly, onOpen }: { entries: Entry[]; r
   const hiddenCount = items.length - shown.length
 
   return (
-    <section aria-labelledby="upcoming-title" className="overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-slate-200">
+    <section aria-labelledby="upcoming-title" className="overflow-hidden rounded-xl bg-white ring-1 ring-slate-200/80">
       <header className="flex min-h-12 items-baseline justify-between gap-3 border-b border-slate-100 px-4 py-3">
         <h2 id="upcoming-title" className="font-semibold text-slate-900">
           Próximos 7 dias {items.length > 0 && <span className="font-normal text-slate-400 tabular-nums">{items.length}</span>}
@@ -42,17 +42,19 @@ export function UpcomingDue({ entries, readOnly, onOpen }: { entries: Entry[]; r
             const content = (
               <>
                 <span
-                  className={`flex w-14 shrink-0 flex-col items-center rounded-md py-1 text-[10px] leading-tight font-semibold ${
-                    overdue ? 'bg-red-50 text-red-700' : soon ? 'bg-amber-50 text-amber-800' : 'bg-slate-100 text-slate-500'
+                  className={`flex w-14 shrink-0 flex-col items-center rounded-md py-1 text-[10px] leading-tight font-medium ring-1 ring-slate-200 ring-inset ${
+                    overdue ? 'text-red-700' : soon ? 'text-amber-800' : 'text-slate-500'
                   }`}
                 >
-                  <span className={`text-[15px] font-bold tabular-nums ${overdue ? 'text-red-700' : soon ? 'text-amber-900' : 'text-slate-900'}`}>
+                  <span className="text-sm font-semibold text-slate-900 tabular-nums">
                     {String(d).padStart(2, '0')}/{String(m).padStart(2, '0')}
                   </span>
                   {when}
                 </span>
                 <span className="min-w-0 flex-1 truncate text-sm text-slate-800">{entry.description}</span>
-                <span className="shrink-0 text-sm font-semibold whitespace-nowrap text-slate-900 tabular-nums">{formatCurrency(entry.amount)}</span>
+                <span className={`shrink-0 text-sm font-semibold whitespace-nowrap tabular-nums ${overdue ? 'text-red-700' : 'text-slate-900'}`}>
+                  {formatCurrency(entry.amount)}
+                </span>
               </>
             )
             return (
@@ -78,7 +80,7 @@ export function UpcomingDue({ entries, readOnly, onOpen }: { entries: Entry[]; r
         <button
           onClick={() => setExpanded((v) => !v)}
           aria-expanded={expanded}
-          className="flex min-h-11 w-full items-center justify-center border-t border-slate-100 text-sm font-medium text-brand-700 transition-colors hover:bg-brand-50"
+          className="flex min-h-11 w-full items-center justify-center border-t border-slate-100 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-brand-700"
         >
           {expanded ? 'Mostrar menos' : `Mostrar mais ${hiddenCount}`}
         </button>
