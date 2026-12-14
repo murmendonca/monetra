@@ -80,10 +80,11 @@ public class MoveGroupFollowingTests
             new FixedClock(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
     }
 
-    private static UpdateEntryCommand Move(Seed s, int entryId, string description, decimal amount, int groupId, int? categoryId = null) => new()
+    private static UpdateEntryCommand Move(Seed s, int entryId, string description, decimal amount, int groupId, int? categoryId = null,
+        int? dueDay = null) => new()
     {
         WorkspaceId = s.WorkspaceId, EntryId = entryId, GroupId = groupId,
-        Description = description, Amount = amount, DueDay = null, Notes = null, CategoryId = categoryId
+        Description = description, Amount = amount, DueDay = dueDay, Notes = null, CategoryId = categoryId
     };
 
     private static Task<int> CategoryAsync(AppDbContext db, string name) =>
@@ -185,5 +186,32 @@ public class MoveGroupFollowingTests
         var januaryEntry = (await EntriesAsync(s.Db, "Internet")).Single(e => e.RecurrenceId == recurrence.Id);
         Assert.Equal(housing, januaryEntry.CategoryId);
         Assert.Equal(s.ToGroupId, januaryEntry.GroupId);
+    }
+
+    [Fact(DisplayName = "Vencimento em avulso: as cópias em aberto dos meses seguintes mudam; as pagas ficam")]
+    public async Task DueDay_Standalone_AppliesToUnpaidCopies()
+    {
+        var s = await SeedAsync();
+
+        await Handler(s.Db).Handle(Move(s, s.InternetId, "Internet", 120m, s.FromGroupId, dueDay: 15), CancellationToken.None);
+
+        var ours = (await EntriesAsync(s.Db, "Internet")).Where(e => e.Amount == 120m).ToList();
+        Assert.Equal(10, ours[0].DueDay); // outubro
+        Assert.Equal(15, ours[1].DueDay); // novembro, o editado
+        Assert.Equal(10, ours[2].DueDay); // dezembro, já pago
+        Assert.Equal(15, ours[3].DueDay); // janeiro
+    }
+
+    [Fact(DisplayName = "Vencimento em fixo: o fixo e os lançamentos dele em aberto nos meses seguintes mudam")]
+    public async Task DueDay_Recurring_AppliesToTemplateAndFollowing()
+    {
+        var s = await SeedAsync();
+
+        await Handler(s.Db).Handle(Move(s, s.RentId, "Aluguel", 2000m, s.FromGroupId, dueDay: 7), CancellationToken.None);
+
+        Assert.Equal(7, (await s.Db.Recurrences.SingleAsync()).DueDay);
+        var rent = await EntriesAsync(s.Db, "Aluguel");
+        Assert.Equal(5, rent[0].DueDay);
+        Assert.All(rent.Skip(1), e => Assert.Equal(7, e.DueDay));
     }
 }

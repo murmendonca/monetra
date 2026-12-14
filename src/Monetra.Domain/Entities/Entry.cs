@@ -89,6 +89,14 @@ public class Entry : Entity<int>, IUserAudited
         UpdatedBy = userId;
     }
 
+    /// <summary>Muda só o dia de vencimento, mantendo o resto do lançamento.</summary>
+    public void SetDueDay(int? dueDay, Guid userId)
+    {
+        EnsureMonthOpen();
+        SetData(Description, Amount, dueDay, Notes);
+        UpdatedBy = userId;
+    }
+
     public void SetCategory(Category? category, Guid userId)
     {
         EnsureMonthOpen();

@@ -52,19 +52,22 @@ public partial class UpdateEntryCommandHandler(
             return Result.Failure<EntryResponse>("Só lançamentos avulsos podem virar fixo.");
 
         // As cópias são achadas pelo nome e grupo de antes da edição (a edição pode renomear o lançamento).
-        var (previousGroupId, previousDescription, previousCategoryId) = (entry.GroupId, entry.Description, entry.CategoryId);
+        var (previousGroupId, previousDescription, previousCategoryId, previousDueDay) = (entry.GroupId, entry.Description, entry.CategoryId, entry.DueDay);
 
         entry.Update(group, command.Description, command.Amount, command.DueDay, command.Notes, currentUser.UserId);
         entry.SetCategory(category, currentUser.UserId);
 
-        // Mudar o grupo ou a categoria vale deste mês em diante: os meses abertos seguintes acompanham. Virar fixo ou
-        // parcelamento já leva grupo e categoria ao que cria.
+        // Mudar o grupo, a categoria ou o vencimento vale deste mês em diante: os meses abertos seguintes acompanham.
+        // Virar fixo ou parcelamento já leva esses dados ao que cria.
         var converting = command.MakeRecurring || command.TotalInstallments is not null;
-        var groupChanged = previousGroupId != group.Id;
-        var categoryChanged = previousCategoryId != entry.CategoryId;
-        if ((groupChanged && !command.MakeRecurring) || (categoryChanged && !converting))
-            await ApplyToFollowingAsync(entry, groupChanged && !command.MakeRecurring ? group : null,
-                categoryChanged && !converting, category, previousGroupId, previousDescription, ct);
+        var change = new FollowingChange(
+            Group: previousGroupId != group.Id && !command.MakeRecurring ? group : null,
+            ApplyCategory: previousCategoryId != entry.CategoryId && !converting,
+            Category: category,
+            ApplyDueDay: previousDueDay != entry.DueDay && !converting,
+            DueDay: entry.DueDay);
+        if (change.Any)
+            await ApplyToFollowingAsync(entry, change, previousGroupId, previousDescription, ct);
 
         if (command.ApplyAmountToFollowing && !entry.IsGenerated && command.TotalInstallments is null && !command.MakeRecurring)
             await ApplyAmountToFollowingAsync(entry, previousGroupId, previousDescription, command.Amount, ct);
@@ -80,14 +83,15 @@ public partial class UpdateEntryCommandHandler(
     }
 
     /// <summary>
-    /// Leva a troca de grupo e/ou de categoria aos meses abertos seguintes: o fixo ou parcelamento muda inteiro (e os
+    /// Leva a troca de grupo, de categoria e/ou de vencimento aos meses abertos seguintes: o fixo ou parcelamento muda inteiro (e os
     /// lançamentos dele nesses meses também); num avulso, os lançamentos com o nome e grupo de antes (cópias avulsas, ou o fixo
     /// ou parcelamento em que ele virou depois). Pagos também mudam: grupo e
     /// categoria só organizam, não mexem em valores. Fatura de cartão segue o cartão e fica de fora.
     /// </summary>
-    private async Task ApplyToFollowingAsync(Entry entry, Group? group, bool applyCategory, Category? category,
-        int previousGroupId, string previousDescription, CancellationToken ct)
+    private async Task ApplyToFollowingAsync(Entry entry, FollowingChange change, int previousGroupId, string previousDescription,
+        CancellationToken ct)
     {
+        var (group, applyCategory, category) = (change.Group, change.ApplyCategory, change.Category);
         if (entry.IsCardBill)
             return;
 
@@ -101,6 +105,7 @@ public partial class UpdateEntryCommandHandler(
             {
                 if (group is not null) recurrence.MoveToGroup(group);
                 if (applyCategory) recurrence.SetCategory(category);
+                if (change.ApplyDueDay) recurrence.SetDueDay(change.DueDay);
             }
             entries = entries.Where(e => e.RecurrenceId == recurrenceId);
         }
@@ -110,6 +115,7 @@ public partial class UpdateEntryCommandHandler(
             {
                 if (group is not null) plan.MoveToGroup(group);
                 if (applyCategory) plan.SetCategory(category);
+                if (change.ApplyDueDay) plan.SetDueDay(change.DueDay);
             }
             entries = entries.Where(e => e.InstallmentPlanId == planId);
         }
@@ -139,7 +145,15 @@ public partial class UpdateEntryCommandHandler(
         {
             if (group is not null) e.MoveToGroup(group);
             if (applyCategory) e.SetCategory(category, userId);
+            // O vencimento dos já pagos fica como estava: conta para "pagas em dia".
+            if (change.ApplyDueDay && !e.IsPaid) e.SetDueDay(change.DueDay, userId);
         }
+    }
+
+    /// <summary>O que muda nos meses abertos seguintes: grupo novo (nulo = não muda), categoria e vencimento.</summary>
+    private sealed record FollowingChange(Group? Group, bool ApplyCategory, Category? Category, bool ApplyDueDay, int? DueDay)
+    {
+        public bool Any => Group is not null || ApplyCategory || ApplyDueDay;
     }
 
     /// <summary>Muda só o valor das cópias avulsas nos meses abertos seguintes; o resto de cada uma fica como está.</summary>

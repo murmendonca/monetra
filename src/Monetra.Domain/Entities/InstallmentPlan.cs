@@ -130,6 +130,9 @@ public class InstallmentPlan : Entity<int>, IUserAudited
         EndedAfterMonth = lastMonth;
     }
 
+    /// <summary>Muda só o dia de vencimento (ex.: trocado num mês, vale daqui em diante).</summary>
+    public void SetDueDay(int? dueDay) => SetData(Description, InstallmentAmount, dueDay, Notes);
+
     public void SetCategory(Category? category) => CategoryId = Category.Resolve(category, WorkspaceId, CategoryId);
 
     /// <summary>
