@@ -282,8 +282,7 @@ function OpenedMonth({ detail, groups, canEdit, actions }: { detail: MonthDetail
       notes: entry.notes,
       categoryId: entry.categoryId,
     }
-    if (target.scope === 'following') return saveFollowing(entry, input, done(`"${entry.description}" foi para ${groupName} daqui em diante`))
-    actions.updateEntry.mutate({ entryId: entry.id, input }, { onSuccess: done(`"${entry.description}" foi para ${groupName}`) })
+    actions.updateEntry.mutate({ entryId: entry.id, input }, { onSuccess: done(`"${entry.description}" foi para ${groupName} daqui em diante`) })
   }
 
   /**

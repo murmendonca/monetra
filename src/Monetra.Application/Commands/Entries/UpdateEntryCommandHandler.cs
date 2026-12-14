@@ -9,6 +9,7 @@ using Monetra.Domain.Entities;
 using Monetra.Domain.Enums;
 using Monetra.Domain.Models;
 using Monetra.Domain.Shared;
+using Group = Monetra.Domain.Entities.Group;
 
 namespace Monetra.Application.Commands.Entries;
 
@@ -56,17 +57,56 @@ public partial class UpdateEntryCommandHandler(
         entry.Update(group, command.Description, command.Amount, command.DueDay, command.Notes, currentUser.UserId);
         entry.SetCategory(category, currentUser.UserId);
 
+        // Mudar de grupo vale deste mês em diante: os meses abertos seguintes acompanham (o fixo ao virar fixo já leva as cópias).
+        if (previousGroupId != group.Id && !command.MakeRecurring)
+            await MoveFollowingToGroupAsync(entry, group, previousGroupId, previousDescription, ct);
+
         if (command.ApplyAmountToFollowing && !entry.IsGenerated && command.TotalInstallments is null && !command.MakeRecurring)
             await ApplyAmountToFollowingAsync(entry, previousGroupId, previousDescription, command.Amount, ct);
 
         if (command is { CurrentInstallment: int current, TotalInstallments: int total })
-            await ConvertToInstallmentsAsync(entry, current, total, category, ct);
+            await ConvertToInstallmentsAsync(entry, previousDescription, current, total, category, ct);
         else if (command.MakeRecurring)
             await ConvertToRecurrenceAsync(entry, previousGroupId, previousDescription, command.RecurringMonths, category, ct);
 
         await unitOfWork.CommitAsync(ct);
 
         return Result.Success(EntryResponse.From(entry, BusinessCalendar.Today(timeProvider)));
+    }
+
+    /// <summary>
+    /// Leva a troca de grupo aos meses abertos seguintes: o fixo ou parcelamento passa para o grupo novo (e os lançamentos
+    /// dele nesses meses também); num avulso, as cópias com o nome e grupo de antes. Pagos também mudam: o grupo só diz
+    /// onde o lançamento aparece. Fatura de cartão segue o grupo do cartão e fica de fora.
+    /// </summary>
+    private async Task MoveFollowingToGroupAsync(Entry entry, Group group, int previousGroupId, string previousDescription, CancellationToken ct)
+    {
+        if (entry.IsCardBill)
+            return;
+
+        var following = await monthRepository.ListOpenFromAsync(entry.WorkspaceId, entry.Month!.Reference.AddMonths(1), ct);
+        var entries = following.SelectMany(m => m.Entries);
+
+        if (entry.RecurrenceId is int recurrenceId)
+        {
+            if (await recurrenceRepository.FindAsync(entry.WorkspaceId, recurrenceId, ct) is { } recurrence)
+                recurrence.MoveToGroup(group);
+            entries = entries.Where(e => e.RecurrenceId == recurrenceId);
+        }
+        else if (entry.InstallmentPlanId is int planId)
+        {
+            if (await planRepository.FindAsync(entry.WorkspaceId, planId, ct) is { } plan)
+                plan.MoveToGroup(group);
+            entries = entries.Where(e => e.InstallmentPlanId == planId);
+        }
+        else
+        {
+            entries = entries.Where(e => !e.IsGenerated && e.GroupId == previousGroupId &&
+                string.Equals(e.Description.Trim(), previousDescription.Trim(), StringComparison.OrdinalIgnoreCase));
+        }
+
+        foreach (var e in entries.ToList())
+            e.MoveToGroup(group);
     }
 
     /// <summary>Muda só o valor das cópias avulsas nos meses abertos seguintes; o resto de cada uma fica como está.</summary>
@@ -112,9 +152,12 @@ public partial class UpdateEntryCommandHandler(
 
     /// <summary>
     /// O lançamento vira a parcela atual de um parcelamento novo. Nos meses abertos seguintes, um lançamento avulso
-    /// com o mesmo nome e grupo (ex.: veio da planilha) vira a parcela daquele mês; nos outros, a parcela é lançada.
+    /// com o nome de antes ou o novo (ex.: veio da planilha e foi renomeado agora) vira a parcela daquele mês, com o nome
+    /// e o valor do parcelamento (se ainda não foi pago); nos outros, a parcela é lançada. O grupo das cópias já
+    /// acompanhou a troca de grupo antes desta conversão.
     /// </summary>
-    private async Task ConvertToInstallmentsAsync(Entry entry, int current, int total, Category? category, CancellationToken ct)
+    private async Task ConvertToInstallmentsAsync(Entry entry, string previousDescription, int current, int total, Category? category,
+        CancellationToken ct)
     {
         var userId = currentUser.UserId;
         var plan = entry.ConvertToInstallments(current, total, userId);
@@ -129,15 +172,18 @@ public partial class UpdateEntryCommandHandler(
 
             var existing = month.Entries.FirstOrDefault(e =>
                 !e.IsGenerated && e.GroupId == entry.GroupId &&
-                string.Equals(e.Description.Trim(), entry.Description, StringComparison.OrdinalIgnoreCase));
+                (string.Equals(e.Description.Trim(), entry.Description, StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(e.Description.Trim(), previousDescription.Trim(), StringComparison.OrdinalIgnoreCase)));
 
             if (existing is not null)
             {
-                existing.LinkToInstallment(plan, number, userId);
                 // "parcela 7/10" anotada (da planilha) sai da observação: o número passa a aparecer sozinho.
-                if (existing.Notes is { } notes && NotedInstallment().IsMatch(notes))
-                    existing.Update(existing.Group!, existing.Description, existing.Amount, existing.DueDay,
-                        NotedInstallment().Replace(notes, "").Trim(' ', ';', ',', '-', '·'), userId);
+                var notes = existing.Notes is { } noted && NotedInstallment().IsMatch(noted)
+                    ? NotedInstallment().Replace(noted, "").Trim(' ', ';', ',', '-', '·')
+                    : existing.Notes;
+                existing.Update(entry.Group!, entry.Description, existing.IsPaid ? existing.Amount : plan.InstallmentAmount,
+                    existing.DueDay, string.IsNullOrEmpty(notes) ? null : notes, userId);
+                existing.LinkToInstallment(plan, number, userId);
             }
             else
                 month.ApplyInstallment(plan, userId);

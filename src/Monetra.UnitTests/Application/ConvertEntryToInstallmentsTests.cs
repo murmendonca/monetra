@@ -112,6 +112,22 @@ public class ConvertEntryToInstallmentsTests
         Assert.Null(december.Notes);
     }
 
+    [Fact(DisplayName = "Renomeado e com valor novo na conversão: a cópia vira a parcela, sem lançamento em dobro")]
+    public async Task RenamedOnConversion_LinksCopyByPreviousName()
+    {
+        var s = await SeedAsync(decemberHasCopy: true);
+        var command = Command(s);
+        command.Description = "Cred Amigo Murilo";
+        command.Amount = 530m;
+
+        await Handler(s.Db).Handle(command, CancellationToken.None);
+
+        var december = Assert.Single(await EntriesAsync(s.Db, 2026, 12));
+        Assert.Equal(7, december.InstallmentNumber);
+        Assert.Equal("Cred Amigo Murilo", december.Description);
+        Assert.Equal(530m, december.Amount);
+    }
+
     [Fact(DisplayName = "Última parcela não lança nada nos meses seguintes")]
     public async Task LastInstallment_AddsNothingAfter()
     {

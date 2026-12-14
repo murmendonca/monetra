@@ -69,9 +69,8 @@ export function useMonthActions(workspaceId: number, year: number, month: number
     }),
     updateEntry: useMutation({
       mutationFn: ({ entryId, input }: { entryId: number; input: EntryInput }) => monthService.updateEntry(workspaceId, entryId, input),
-      // Virar parcelamento também lança parcelas nos meses seguintes e cria o parcelamento: recarrega tudo do espaço.
-      onSuccess: (_, { input }) =>
-        input.totalInstallments || input.applyAmountToFollowing || input.makeRecurring ? queryClient.invalidateQueries({ queryKey: ['workspaces', workspaceId] }) : refresh(),
+      // A edição pode mexer em outros meses (troca de grupo, virar fixo ou parcelamento) e em Fixos e parcelas: recarrega o espaço.
+      onSuccess: () => queryClient.invalidateQueries({ queryKey: ['workspaces', workspaceId] }),
     }),
     setPaid: useMutation({
       mutationFn: ({ entryId, paid }: { entryId: number; paid: boolean }) => monthService.setPaid(workspaceId, entryId, paid),
