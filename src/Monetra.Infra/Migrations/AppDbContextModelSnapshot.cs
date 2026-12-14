@@ -1167,7 +1167,7 @@ namespace Monetra.Infra.Migrations
             modelBuilder.Entity("Monetra.Domain.Entities.Category", b =>
                 {
                     b.HasOne("Monetra.Domain.Entities.Workspace", null)
-                        .WithMany()
+                        .WithMany("Categories")
                         .HasForeignKey("WorkspaceId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
@@ -1448,6 +1448,8 @@ namespace Monetra.Infra.Migrations
 
             modelBuilder.Entity("Monetra.Domain.Entities.Workspace", b =>
                 {
+                    b.Navigation("Categories");
+
                     b.Navigation("Groups");
 
                     b.Navigation("Members");
