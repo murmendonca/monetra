@@ -52,14 +52,19 @@ public partial class UpdateEntryCommandHandler(
             return Result.Failure<EntryResponse>("Só lançamentos avulsos podem virar fixo.");
 
         // As cópias são achadas pelo nome e grupo de antes da edição (a edição pode renomear o lançamento).
-        var (previousGroupId, previousDescription) = (entry.GroupId, entry.Description);
+        var (previousGroupId, previousDescription, previousCategoryId) = (entry.GroupId, entry.Description, entry.CategoryId);
 
         entry.Update(group, command.Description, command.Amount, command.DueDay, command.Notes, currentUser.UserId);
         entry.SetCategory(category, currentUser.UserId);
 
-        // Mudar de grupo vale deste mês em diante: os meses abertos seguintes acompanham (o fixo ao virar fixo já leva as cópias).
-        if (previousGroupId != group.Id && !command.MakeRecurring)
-            await MoveFollowingToGroupAsync(entry, group, previousGroupId, previousDescription, ct);
+        // Mudar o grupo ou a categoria vale deste mês em diante: os meses abertos seguintes acompanham. Virar fixo ou
+        // parcelamento já leva grupo e categoria ao que cria.
+        var converting = command.MakeRecurring || command.TotalInstallments is not null;
+        var groupChanged = previousGroupId != group.Id;
+        var categoryChanged = previousCategoryId != entry.CategoryId;
+        if ((groupChanged && !command.MakeRecurring) || (categoryChanged && !converting))
+            await ApplyToFollowingAsync(entry, groupChanged && !command.MakeRecurring ? group : null,
+                categoryChanged && !converting, category, previousGroupId, previousDescription, ct);
 
         if (command.ApplyAmountToFollowing && !entry.IsGenerated && command.TotalInstallments is null && !command.MakeRecurring)
             await ApplyAmountToFollowingAsync(entry, previousGroupId, previousDescription, command.Amount, ct);
@@ -75,38 +80,66 @@ public partial class UpdateEntryCommandHandler(
     }
 
     /// <summary>
-    /// Leva a troca de grupo aos meses abertos seguintes: o fixo ou parcelamento passa para o grupo novo (e os lançamentos
-    /// dele nesses meses também); num avulso, as cópias com o nome e grupo de antes. Pagos também mudam: o grupo só diz
-    /// onde o lançamento aparece. Fatura de cartão segue o grupo do cartão e fica de fora.
+    /// Leva a troca de grupo e/ou de categoria aos meses abertos seguintes: o fixo ou parcelamento muda inteiro (e os
+    /// lançamentos dele nesses meses também); num avulso, os lançamentos com o nome e grupo de antes (cópias avulsas, ou o fixo
+    /// ou parcelamento em que ele virou depois). Pagos também mudam: grupo e
+    /// categoria só organizam, não mexem em valores. Fatura de cartão segue o cartão e fica de fora.
     /// </summary>
-    private async Task MoveFollowingToGroupAsync(Entry entry, Group group, int previousGroupId, string previousDescription, CancellationToken ct)
+    private async Task ApplyToFollowingAsync(Entry entry, Group? group, bool applyCategory, Category? category,
+        int previousGroupId, string previousDescription, CancellationToken ct)
     {
         if (entry.IsCardBill)
             return;
 
+        var userId = currentUser.UserId;
         var following = await monthRepository.ListOpenFromAsync(entry.WorkspaceId, entry.Month!.Reference.AddMonths(1), ct);
         var entries = following.SelectMany(m => m.Entries);
 
         if (entry.RecurrenceId is int recurrenceId)
         {
             if (await recurrenceRepository.FindAsync(entry.WorkspaceId, recurrenceId, ct) is { } recurrence)
-                recurrence.MoveToGroup(group);
+            {
+                if (group is not null) recurrence.MoveToGroup(group);
+                if (applyCategory) recurrence.SetCategory(category);
+            }
             entries = entries.Where(e => e.RecurrenceId == recurrenceId);
         }
         else if (entry.InstallmentPlanId is int planId)
         {
             if (await planRepository.FindAsync(entry.WorkspaceId, planId, ct) is { } plan)
-                plan.MoveToGroup(group);
+            {
+                if (group is not null) plan.MoveToGroup(group);
+                if (applyCategory) plan.SetCategory(category);
+            }
             entries = entries.Where(e => e.InstallmentPlanId == planId);
         }
         else
         {
-            entries = entries.Where(e => !e.IsGenerated && e.GroupId == previousGroupId &&
-                string.Equals(e.Description.Trim(), previousDescription.Trim(), StringComparison.OrdinalIgnoreCase));
+            // Cópias avulsas de mesmo nome e grupo; e, se nos meses seguintes ele virou fixo ou parcelamento (ex.: fixo criado
+            // a partir de janeiro), esse fixo ou parcelamento também acompanha.
+            entries = entries.Where(e => !e.IsCardBill && e.GroupId == previousGroupId &&
+                string.Equals(e.Description.Trim(), previousDescription.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+
+            foreach (var id in entries.Select(e => e.RecurrenceId).OfType<int>().Distinct())
+                if (await recurrenceRepository.FindAsync(entry.WorkspaceId, id, ct) is { } recurrence)
+                {
+                    if (group is not null) recurrence.MoveToGroup(group);
+                    if (applyCategory) recurrence.SetCategory(category);
+                }
+
+            foreach (var id in entries.Select(e => e.InstallmentPlanId).OfType<int>().Distinct())
+                if (await planRepository.FindAsync(entry.WorkspaceId, id, ct) is { } plan)
+                {
+                    if (group is not null) plan.MoveToGroup(group);
+                    if (applyCategory) plan.SetCategory(category);
+                }
         }
 
         foreach (var e in entries.ToList())
-            e.MoveToGroup(group);
+        {
+            if (group is not null) e.MoveToGroup(group);
+            if (applyCategory) e.SetCategory(category, userId);
+        }
     }
 
     /// <summary>Muda só o valor das cópias avulsas nos meses abertos seguintes; o resto de cada uma fica como está.</summary>

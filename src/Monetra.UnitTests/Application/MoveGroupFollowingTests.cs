@@ -10,7 +10,7 @@ using Monetra.Infra.Repositories;
 
 namespace Monetra.UnitTests.Application;
 
-/// <summary>Trocar o grupo de um lançamento vale para os meses abertos seguintes também.</summary>
+/// <summary>Trocar o grupo ou a categoria de um lançamento vale para os meses abertos seguintes também.</summary>
 public class MoveGroupFollowingTests
 {
     private static readonly Guid Owner = Guid.NewGuid();
@@ -80,11 +80,14 @@ public class MoveGroupFollowingTests
             new FixedClock(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
     }
 
-    private static UpdateEntryCommand Move(Seed s, int entryId, string description, decimal amount, int groupId) => new()
+    private static UpdateEntryCommand Move(Seed s, int entryId, string description, decimal amount, int groupId, int? categoryId = null) => new()
     {
         WorkspaceId = s.WorkspaceId, EntryId = entryId, GroupId = groupId,
-        Description = description, Amount = amount, DueDay = null, Notes = null
+        Description = description, Amount = amount, DueDay = null, Notes = null, CategoryId = categoryId
     };
+
+    private static Task<int> CategoryAsync(AppDbContext db, string name) =>
+        db.Categories.Where(c => c.Name == name).Select(c => c.Id).FirstAsync();
 
     private static Task<List<Entry>> EntriesAsync(AppDbContext db, string description) =>
         db.Entries.Include(e => e.Month).Where(e => e.Description == description).OrderBy(e => e.Month!.Reference).ToListAsync();
@@ -127,5 +130,60 @@ public class MoveGroupFollowingTests
         await Handler(s.Db).Handle(Move(s, s.InternetId, "Internet", 130m, s.FromGroupId), CancellationToken.None);
 
         Assert.All(await EntriesAsync(s.Db, "Internet"), e => Assert.NotEqual(s.ToGroupId, e.GroupId));
+    }
+
+    [Fact(DisplayName = "Categoria em avulso: as cópias dos meses abertos seguintes recebem a categoria")]
+    public async Task Category_Standalone_AppliesToFollowingCopies()
+    {
+        var s = await SeedAsync();
+        var housing = await CategoryAsync(s.Db, "Contas da casa");
+
+        await Handler(s.Db).Handle(Move(s, s.InternetId, "Internet", 120m, s.FromGroupId, housing), CancellationToken.None);
+
+        var ours = (await EntriesAsync(s.Db, "Internet")).Where(e => e.Amount == 120m).ToList();
+        Assert.Null(ours[0].CategoryId); // outubro, anterior e fechado
+        Assert.All(ours.Skip(1), e => Assert.Equal(housing, e.CategoryId));
+        Assert.Null((await EntriesAsync(s.Db, "Internet")).Single(e => e.Amount == 50m).CategoryId);
+    }
+
+    [Fact(DisplayName = "Categoria em fixo: o fixo e os lançamentos dele nos meses seguintes recebem a categoria")]
+    public async Task Category_Recurring_AppliesToTemplateAndFollowing()
+    {
+        var s = await SeedAsync();
+        var housing = await CategoryAsync(s.Db, "Moradia");
+
+        await Handler(s.Db).Handle(Move(s, s.RentId, "Aluguel", 2000m, s.FromGroupId, housing), CancellationToken.None);
+
+        Assert.Equal(housing, (await s.Db.Recurrences.SingleAsync()).CategoryId);
+        var rent = await EntriesAsync(s.Db, "Aluguel");
+        Assert.Null(rent[0].CategoryId);
+        Assert.All(rent.Skip(1), e => Assert.Equal(housing, e.CategoryId));
+        Assert.All(rent, e => Assert.Equal(s.FromGroupId, e.GroupId));
+    }
+
+    [Fact(DisplayName = "Avulso que vira fixo nos meses seguintes: o fixo também recebe a categoria e o grupo")]
+    public async Task Standalone_ThatBecomesRecurringLater_UpdatesRecurrence()
+    {
+        var s = await SeedAsync();
+        // "Internet" vira fixo a partir de janeiro: dezembro e janeiro passam a ter o lançamento do fixo no lugar da cópia.
+        var group = await s.Db.Groups.SingleAsync(g => g.Id == s.FromGroupId);
+        var internetFixed = new Recurrence(group, "Internet", 120m, 10, null, new DateOnly(2027, 1, 1), Owner);
+        s.Db.Recurrences.Add(internetFixed);
+        var january = await s.Db.Months.Include(m => m.Entries).SingleAsync(m => m.Reference == new DateOnly(2027, 1, 1));
+        s.Db.Entries.Remove(january.Entries.Single(e => e.Description == "Internet"));
+        await s.Db.SaveChangesAsync();
+        january.ApplyRecurrence(internetFixed, Owner);
+        await s.Db.SaveChangesAsync();
+        s.Db.ChangeTracker.Clear();
+        var housing = await CategoryAsync(s.Db, "Contas da casa");
+
+        await Handler(s.Db).Handle(Move(s, s.InternetId, "Internet", 120m, s.ToGroupId, housing), CancellationToken.None);
+
+        var recurrence = await s.Db.Recurrences.SingleAsync(r => r.Description == "Internet");
+        Assert.Equal(housing, recurrence.CategoryId);
+        Assert.Equal(s.ToGroupId, recurrence.GroupId);
+        var januaryEntry = (await EntriesAsync(s.Db, "Internet")).Single(e => e.RecurrenceId == recurrence.Id);
+        Assert.Equal(housing, januaryEntry.CategoryId);
+        Assert.Equal(s.ToGroupId, januaryEntry.GroupId);
     }
 }
