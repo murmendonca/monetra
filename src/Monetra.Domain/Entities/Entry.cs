@@ -114,6 +114,34 @@ public class Entry : Entity<int>, IUserAudited
         return plan;
     }
 
+    /// <summary>
+    /// Transforma este lançamento avulso num fixo novo que começa neste mês, com os mesmos dados. Os meses anteriores não mudam.
+    /// </summary>
+    public Recurrence ConvertToRecurrence(Guid userId)
+    {
+        EnsureMonthOpen();
+        EnsureStandalone();
+
+        var recurrence = new Recurrence(Group ?? throw new DomainException("Grupo do lançamento não carregado."),
+            Description, Amount, DueDay, Notes, Month!.Reference, userId);
+        LinkToRecurrence(recurrence, userId);
+        return recurrence;
+    }
+
+    /// <summary>Liga um lançamento avulso a um fixo (o valor e os dados do lançamento ficam como estão).</summary>
+    public void LinkToRecurrence(Recurrence recurrence, Guid userId)
+    {
+        EnsureMonthOpen();
+        EnsureStandalone();
+
+        if (recurrence.WorkspaceId != WorkspaceId)
+            throw new DomainException("Fixo de outro espaço.");
+
+        Recurrence = recurrence;
+        RecurrenceId = recurrence.Id == 0 ? null : recurrence.Id;
+        UpdatedBy = userId;
+    }
+
     /// <summary>Liga um lançamento avulso a um parcelamento como a parcela informada (o valor e os dados do lançamento ficam como estão).</summary>
     public void LinkToInstallment(InstallmentPlan plan, int number, Guid userId)
     {

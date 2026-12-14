@@ -132,6 +132,10 @@ export interface EntryInput {
   totalInstallments?: number | null
   /** Só ao editar um lançamento avulso: o novo valor vale também para as cópias dos meses seguintes. */
   applyAmountToFollowing?: boolean
+  /** Só ao editar um lançamento avulso: vira um fixo a partir deste mês. */
+  makeRecurring?: boolean
+  /** Com makeRecurring: repete por estes meses, contando este (nulo = até encerrar). */
+  recurringMonths?: number | null
 }
 
 /** Cópia avulsa de um lançamento num mês aberto seguinte (mesmo grupo e descrição, ainda não paga). */

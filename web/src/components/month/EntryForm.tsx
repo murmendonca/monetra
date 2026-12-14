@@ -239,14 +239,15 @@ export function EntryForm({
   const [createdCategories, setCreatedCategories] = useState<Category[]>([])
   const categories = [...baseCategories, ...createdCategories.filter((c) => !baseCategories.some((b) => b.id === c.id))].filter((c) => c.active || c.id === entry?.categoryId)
   const linked = entry ? (entry.recurrenceId ? 'fixo' : entry.installmentPlanId ? 'parcelamento' : null) : null
-  /** Lançamento avulso sendo editado: pode virar parcelamento. */
+  /** Lançamento avulso sendo editado: pode virar parcelamento ou fixo. */
   const convertible = editing && !linked && entry.cardId === null
   const converting = convertible && repeat === 'installments'
+  const makingFixed = convertible && repeat === 'monthly'
   const amountChanged = editing && parseCurrency(amount) !== null && parseCurrency(amount) !== entry.amount
   const installmentNumber = linked === 'parcelamento' ? entry?.installmentNumber : null
   const planTotal = Number(planTotalText) || 0
   const planTotalChanged = installmentNumber != null && entry?.installmentTotal != null && planTotal !== entry.installmentTotal
-  const copies = convertible && !converting ? (followingCopies ?? []) : []
+  const copies = convertible && repeat === 'once' ? (followingCopies ?? []) : []
   const asksCopies = amountChanged && copies.length > 0
   /** Mudou o valor de um fixo/parcelamento ou de um avulso que se repete: precisa dizer até onde vale. */
   const needsScope = (linked !== null && amountChanged) || asksCopies
@@ -289,6 +290,14 @@ export function EntryForm({
   function preview() {
     if (parsedAmount === null) return null
     const value = formatCurrency(parsedAmount)
+    if (makingFixed) {
+      const sameName = followingCopies?.length ? ' Os lançamentos iguais já feitos nos próximos meses passam a fazer parte dele.' : ''
+      if (!limited) return `Este lançamento vira fixo: entra todo mês a partir de ${monthLabel(year, month).toLowerCase()}, até você encerrar.${sameName}`
+      const last = shiftMonth(year, month, monthCount - 1)
+      return monthCount === 1
+        ? `Este lançamento vira fixo só em ${monthLabel(year, month).toLowerCase()}.`
+        : `Este lançamento vira fixo por ${monthCount} meses, de ${shortMonths[month - 1]}/${String(year).slice(2)} a ${shortMonths[last.month - 1]}/${String(last.year).slice(2)}.${sameName}`
+    }
     if (repeat === 'monthly' && limited) {
       const last = shiftMonth(year, month, monthCount - 1)
       return monthCount === 1
@@ -350,6 +359,16 @@ export function EntryForm({
     const common = { ...base, groupId: effectiveGroupId, dueDay: day }
     if (!editing && repeat === 'monthly') return onSubmit({ type: 'recurrence', input: { ...common, amount: parsedAmount, months: limited ? monthCount : null } }, keepOpen)
     if (!editing && repeat === 'installments') return onSubmit({ type: 'plan', input: { ...common, installmentAmount: parsedAmount, totalInstallments: parcelCount } }, keepOpen)
+    if (makingFixed)
+      return onSubmit(
+        {
+          type: 'entry',
+          input: { ...common, amount: parsedAmount, makeRecurring: true, recurringMonths: limited ? monthCount : null },
+          paid,
+          scope: 'this',
+        },
+        keepOpen,
+      )
     if (converting) {
       if (currentNumber > parcelCount) return setLocalError('A parcela atual não pode passar do total de parcelas.')
       const cleanNotes = withoutNotedInstallment(notes.trim())
@@ -585,10 +604,11 @@ export function EntryForm({
             <span className="mb-1 block text-sm font-medium text-slate-700">Repetição</span>
             <Segmented
               label="Repetição"
-              value={repeat === 'installments' ? 'installments' : 'once'}
+              value={repeat}
               onChange={setRepeat}
               options={[
                 ['once', 'Só este mês'],
+                ['monthly', 'Fixo'],
                 ['installments', 'Parcelado'],
               ]}
             />
@@ -618,7 +638,7 @@ export function EntryForm({
         )}
       </div>
 
-      {!editing && repeat === 'monthly' && !isCard && (
+      {(makingFixed || (!editing && repeat === 'monthly' && !isCard)) && (
         <div className="space-y-2">
           <span className="block text-sm font-medium text-slate-700">Até quando</span>
           <Segmented

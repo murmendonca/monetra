@@ -19,6 +19,8 @@ public partial class UpdateEntryCommandHandler(
     IGroupRepository groupRepository,
     IInstallmentPlanRepository planRepository,
     IMonthRepository monthRepository,
+    IRecurrenceRepository recurrenceRepository,
+    IMonthEntryGenerator entryGenerator,
     ICurrentUserService currentUser,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider)
@@ -45,17 +47,22 @@ public partial class UpdateEntryCommandHandler(
         if (command is { CurrentInstallment: not null, TotalInstallments: not null } && entry.IsGenerated)
             return Result.Failure<EntryResponse>("Só lançamentos avulsos podem virar parcelamento.");
 
+        if (command.MakeRecurring && entry.IsGenerated)
+            return Result.Failure<EntryResponse>("Só lançamentos avulsos podem virar fixo.");
+
         // As cópias são achadas pelo nome e grupo de antes da edição (a edição pode renomear o lançamento).
         var (previousGroupId, previousDescription) = (entry.GroupId, entry.Description);
 
         entry.Update(group, command.Description, command.Amount, command.DueDay, command.Notes, currentUser.UserId);
         entry.SetCategory(category, currentUser.UserId);
 
-        if (command.ApplyAmountToFollowing && !entry.IsGenerated && command.TotalInstallments is null)
+        if (command.ApplyAmountToFollowing && !entry.IsGenerated && command.TotalInstallments is null && !command.MakeRecurring)
             await ApplyAmountToFollowingAsync(entry, previousGroupId, previousDescription, command.Amount, ct);
 
         if (command is { CurrentInstallment: int current, TotalInstallments: int total })
             await ConvertToInstallmentsAsync(entry, current, total, category, ct);
+        else if (command.MakeRecurring)
+            await ConvertToRecurrenceAsync(entry, previousGroupId, previousDescription, command.RecurringMonths, category, ct);
 
         await unitOfWork.CommitAsync(ct);
 
@@ -69,6 +76,38 @@ public partial class UpdateEntryCommandHandler(
         var months = await monthRepository.ListOpenFromAsync(entry.WorkspaceId, reference.AddMonths(1), ct);
         foreach (var copy in FollowingCopies.Find(months, reference, groupId, description, entry.Id).ToList())
             copy.Update(copy.Group!, copy.Description, amount, copy.DueDay, copy.Notes, currentUser.UserId);
+    }
+
+    /// <summary>
+    /// O lançamento vira o primeiro mês de um fixo novo. Nos meses abertos seguintes dentro do período do fixo, uma cópia
+    /// avulsa com o nome e grupo de antes (ex.: veio da planilha) passa a fazer parte dele, com o nome, grupo e dia novos e o
+    /// valor que já tinha; nos outros meses o fixo é lançado.
+    /// </summary>
+    private async Task ConvertToRecurrenceAsync(Entry entry, int groupId, string description, int? months, Category? category,
+        CancellationToken ct)
+    {
+        var userId = currentUser.UserId;
+        var recurrence = entry.ConvertToRecurrence(userId);
+        recurrence.SetCategory(category);
+        if (months is int count)
+            recurrence.EndAfter(recurrence.StartMonth.AddMonths(count - 1));
+        await recurrenceRepository.AddAsync(recurrence, ct);
+
+        var following = await monthRepository.ListOpenFromAsync(entry.WorkspaceId, recurrence.StartMonth.AddMonths(1), ct);
+        foreach (var month in following.Where(m => recurrence.AppliesTo(m.Reference)))
+        {
+            var copy = month.Entries.FirstOrDefault(e =>
+                !e.IsGenerated && e.GroupId == groupId &&
+                string.Equals(e.Description.Trim(), description.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (copy is null)
+                continue;
+
+            copy.Update(entry.Group!, entry.Description, copy.Amount, entry.DueDay, copy.Notes, userId);
+            copy.SetCategory(category, userId);
+            copy.LinkToRecurrence(recurrence, userId);
+        }
+
+        await entryGenerator.ApplyToOpenMonthsAsync(recurrence, userId, ct);
     }
 
     /// <summary>

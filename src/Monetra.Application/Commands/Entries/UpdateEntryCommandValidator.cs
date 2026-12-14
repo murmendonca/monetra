@@ -13,6 +13,14 @@ public class UpdateEntryCommandValidator : AbstractValidator<UpdateEntryCommand>
             .Must(c => c.CurrentInstallment.HasValue == c.TotalInstallments.HasValue)
             .WithMessage("Informe a parcela atual e o total de parcelas.");
 
+        RuleFor(c => c)
+            .Must(c => !(c.MakeRecurring && c.TotalInstallments.HasValue))
+            .WithMessage("Escolha fixo ou parcelado, não os dois.");
+
+        RuleFor(c => c.RecurringMonths)
+            .InclusiveBetween(1, 480).When(c => c.MakeRecurring && c.RecurringMonths is not null)
+            .WithMessage("Informe de 1 a 480 meses.");
+
         When(c => c.TotalInstallments.HasValue && c.CurrentInstallment.HasValue, () =>
         {
             RuleFor(c => c.TotalInstallments!.Value)

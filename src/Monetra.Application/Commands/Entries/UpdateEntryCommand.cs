@@ -30,6 +30,15 @@ public class UpdateEntryCommand : BaseCommand<EntryResponse>
     public int? TotalInstallments { get; set; }
 
     /// <summary>
+    /// Só para lançamento avulso: transforma em fixo a partir deste mês. As cópias avulsas dos meses abertos seguintes
+    /// (mesmo grupo e descrição) passam a fazer parte do fixo; nos outros meses abertos o fixo é lançado.
+    /// </summary>
+    public bool MakeRecurring { get; set; }
+
+    /// <summary>Com <see cref="MakeRecurring"/>: repete por estes meses, contando este (nulo = até encerrar).</summary>
+    public int? RecurringMonths { get; set; }
+
+    /// <summary>
     /// Só para lançamento avulso: leva o novo valor também às cópias avulsas dos meses abertos seguintes
     /// (mesmo grupo e descrição de antes da edição, ainda não pagas).
     /// </summary>

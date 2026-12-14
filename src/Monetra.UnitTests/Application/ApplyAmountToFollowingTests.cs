@@ -70,7 +70,9 @@ public class ApplyAmountToFollowingTests
         return new UpdateEntryCommandHandler(
             new WorkspaceAccessService(new WorkspaceMemberRepository(db), currentUser.Object),
             new CategoryRepository(db), new EntryRepository(db), new GroupRepository(db),
-            new InstallmentPlanRepository(db), new MonthRepository(db), currentUser.Object, new UnitOfWork(db),
+            new InstallmentPlanRepository(db), new MonthRepository(db), new RecurrenceRepository(db),
+            new MonthEntryGenerator(new RecurrenceRepository(db), new InstallmentPlanRepository(db), new CardRepository(db), new MonthRepository(db)),
+            currentUser.Object, new UnitOfWork(db),
             new FixedClock(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)));
     }
 
