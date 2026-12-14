@@ -148,4 +148,36 @@ public class ConvertEntryToRecurrenceTests
 
         Assert.Equal(valid, new UpdateEntryCommandValidator().Validate(command).IsValid);
     }
+
+    [Fact(DisplayName = "Virar fixo depois de já ter virado fixo num mês seguinte: não duplica, o fixo antigo é absorvido")]
+    public async Task ConvertingEarlierMonth_AbsorbsLaterRecurrence()
+    {
+        var s = await SeedAsync();
+        // Primeiro a "Internet" de dezembro (cópia avulsa) vira fixo, de dezembro em diante...
+        var decemberMonth = await s.Db.Months.SingleAsync(m => m.Reference == new DateOnly(2026, 12, 1));
+        var group = await s.Db.Groups.SingleAsync(g => g.Id == s.GroupId);
+        var copy = decemberMonth.AddEntry(group, "Internet", 120m, 10, null, Owner);
+        await s.Db.SaveChangesAsync();
+        s.Db.ChangeTracker.Clear();
+
+        var first = await Handler(s.Db).Handle(new UpdateEntryCommand
+        {
+            WorkspaceId = s.WorkspaceId, EntryId = copy.Id, GroupId = s.GroupId,
+            Description = "Internet", Amount = 120m, DueDay = 10, MakeRecurring = true
+        }, CancellationToken.None);
+        Assert.True(first.IsSuccess);
+        s.Db.ChangeTracker.Clear();
+
+        // ...depois a de novembro vira fixo também.
+        var second = await Handler(s.Db).Handle(Command(s), CancellationToken.None);
+        Assert.True(second.IsSuccess);
+
+        var recurrence = await s.Db.Recurrences.SingleAsync();
+        Assert.Equal(new DateOnly(2026, 11, 1), recurrence.StartMonth);
+        foreach (var (year, month) in new[] { (2026, 12), (2027, 1) })
+        {
+            var entries = await EntriesAsync(s.Db, year, month);
+            Assert.Equal(recurrence.Id, Assert.Single(entries).RecurrenceId);
+        }
+    }
 }

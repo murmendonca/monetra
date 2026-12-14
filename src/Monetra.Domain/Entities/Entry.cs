@@ -136,11 +136,15 @@ public class Entry : Entity<int>, IUserAudited
         return recurrence;
     }
 
-    /// <summary>Liga um lançamento avulso a um fixo (o valor e os dados do lançamento ficam como estão).</summary>
+    /// <summary>
+    /// Liga um lançamento avulso a um fixo (o valor e os dados do lançamento ficam como estão). Um lançamento de outro fixo
+    /// também pode passar para este, quando aquele fixo é absorvido por este.
+    /// </summary>
     public void LinkToRecurrence(Recurrence recurrence, Guid userId)
     {
         EnsureMonthOpen();
-        EnsureStandalone();
+        if (InstallmentPlanId is not null || InstallmentPlan is not null || IsCardBill)
+            throw new DomainException("Este lançamento é uma parcela ou uma fatura de cartão.");
 
         if (recurrence.WorkspaceId != WorkspaceId)
             throw new DomainException("Fixo de outro espaço.");
@@ -162,6 +166,15 @@ public class Entry : Entity<int>, IUserAudited
         InstallmentPlan = plan;
         InstallmentPlanId = plan.Id == 0 ? null : plan.Id;
         InstallmentNumber = number;
+        UpdatedBy = userId;
+    }
+
+    /// <summary>Desliga o lançamento do fixo: ele continua no mês como avulso.</summary>
+    public void UnlinkFromRecurrence(Guid userId)
+    {
+        EnsureMonthOpen();
+        Recurrence = null;
+        RecurrenceId = null;
         UpdatedBy = userId;
     }
 

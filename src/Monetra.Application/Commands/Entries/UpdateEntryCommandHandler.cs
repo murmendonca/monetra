@@ -181,11 +181,22 @@ public partial class UpdateEntryCommandHandler(
         await recurrenceRepository.AddAsync(recurrence, ct);
 
         var following = await monthRepository.ListOpenFromAsync(entry.WorkspaceId, recurrence.StartMonth.AddMonths(1), ct);
+        bool SameItem(Entry e) => e.GroupId == groupId &&
+            string.Equals(e.Description.Trim(), description.Trim(), StringComparison.OrdinalIgnoreCase);
+
+        // Um fixo de mesmo nome e grupo que só começa depois (ex.: virou fixo a partir de fevereiro e agora vira a partir de
+        // janeiro) passa a ser este: os lançamentos dele vêm para cá e ele sai, em vez de cada mês ficar com dois.
+        var absorbed = new List<Recurrence>();
+        foreach (var id in following.SelectMany(m => m.Entries).Where(e => e.RecurrenceId is not null && SameItem(e))
+                     .Select(e => e.RecurrenceId!.Value).Distinct())
+            if (await recurrenceRepository.FindAsync(entry.WorkspaceId, id, ct) is { } later && later.StartMonth > recurrence.StartMonth)
+                absorbed.Add(later);
+        var absorbedIds = absorbed.Select(r => r.Id).ToHashSet();
+
         foreach (var month in following.Where(m => recurrence.AppliesTo(m.Reference)))
         {
-            var copy = month.Entries.FirstOrDefault(e =>
-                !e.IsGenerated && e.GroupId == groupId &&
-                string.Equals(e.Description.Trim(), description.Trim(), StringComparison.OrdinalIgnoreCase));
+            var copy = month.Entries.FirstOrDefault(e => !e.IsGenerated && SameItem(e))
+                       ?? month.Entries.FirstOrDefault(e => e.RecurrenceId is int id && absorbedIds.Contains(id));
             if (copy is null)
                 continue;
 
@@ -193,6 +204,12 @@ public partial class UpdateEntryCommandHandler(
             copy.SetCategory(category, userId);
             copy.LinkToRecurrence(recurrence, userId);
         }
+
+        // O que sobrou do fixo absorvido (ex.: meses depois do fim deste, ou mês que já tinha a cópia avulsa) fica avulso.
+        foreach (var leftover in following.SelectMany(m => m.Entries).Where(e => e.RecurrenceId is int id && absorbedIds.Contains(id)).ToList())
+            leftover.UnlinkFromRecurrence(userId);
+        foreach (var later in absorbed)
+            recurrenceRepository.Remove(later);
 
         await entryGenerator.ApplyToOpenMonthsAsync(recurrence, userId, ct);
     }
