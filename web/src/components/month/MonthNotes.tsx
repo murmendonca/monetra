@@ -1,8 +1,9 @@
 import { useId, useState, type FormEvent } from 'react'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Dialog } from '@/components/ui/Dialog'
-import { PlusIcon } from '@/components/ui/icons'
+import { PencilIcon, PlusIcon, TrashIcon } from '@/components/ui/icons'
 import { TextField } from '@/components/ui/TextField'
 import type { MonthActions } from '@/hooks/useMonth'
 import type { MonthNote } from '@/models/month'
@@ -16,14 +17,20 @@ interface MonthNotesProps {
 
 type Editing = { note?: MonthNote } | null
 
-/** Anotações do mês: várias por mês, cada uma com título opcional. Toque numa para editar. */
+/** Anotações do mês: várias por mês, cada uma com título opcional, com Editar e Excluir sempre à vista. */
 export function MonthNotes({ monthId, notes, readOnly, actions }: MonthNotesProps) {
   const [editing, setEditing] = useState<Editing>(null)
+  const [deleting, setDeleting] = useState<MonthNote | null>(null)
 
   function open(note?: MonthNote) {
     actions.saveNote.reset()
     actions.deleteNote.reset()
     setEditing({ note })
+  }
+
+  function askDelete(note: MonthNote) {
+    actions.deleteNote.reset()
+    setDeleting(note)
   }
 
   return (
@@ -45,15 +52,33 @@ export function MonthNotes({ monthId, notes, readOnly, actions }: MonthNotesProp
         // Cada anotação como um bilhete amarelo, como um post-it colado no mês.
         <ul className="space-y-2 p-3">
           {notes.map((note) => (
-            <li key={note.id}>
+            <li key={note.id} className="rounded-lg border border-amber-200 bg-amber-50">
               <button
                 onClick={() => open(note)}
                 disabled={readOnly}
-                className="block w-full rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-left transition-colors enabled:hover:border-amber-300 enabled:hover:bg-amber-100/70 disabled:cursor-default"
+                className="block w-full rounded-t-lg px-3 pt-2.5 pb-2 text-left transition-colors enabled:hover:bg-amber-100/60 disabled:cursor-default"
               >
                 {note.title && <span className="block truncate text-sm font-semibold text-slate-900">{note.title}</span>}
                 <span className={`line-clamp-4 whitespace-pre-line text-sm leading-relaxed ${note.title ? 'mt-0.5 text-slate-700' : 'text-slate-800'}`}>{note.content}</span>
               </button>
+              {!readOnly && (
+                <div className="flex justify-end gap-1 border-t border-amber-200/70 px-1.5 py-1">
+                  <button
+                    onClick={() => open(note)}
+                    aria-label={`Editar anotação ${note.title ?? ''}`.trim()}
+                    className="flex min-h-9 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                  >
+                    <PencilIcon className="size-3.5" /> Editar
+                  </button>
+                  <button
+                    onClick={() => askDelete(note)}
+                    aria-label={`Excluir anotação ${note.title ?? ''}`.trim()}
+                    className="flex min-h-9 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold text-red-700 hover:bg-red-50"
+                  >
+                    <TrashIcon className="size-3.5" /> Excluir
+                  </button>
+                </div>
+              )}
             </li>
           ))}
         </ul>
@@ -70,13 +95,33 @@ export function MonthNotes({ monthId, notes, readOnly, actions }: MonthNotesProp
             onDelete={
               editing.note
                 ? () => {
-                    if (window.confirm('Excluir esta anotação?')) actions.deleteNote.mutate({ monthId, noteId: editing.note!.id }, { onSuccess: () => setEditing(null) })
+                    const note = editing.note!
+                    setEditing(null)
+                    askDelete(note)
                   }
                 : undefined
             }
           />
         )}
       </Dialog>
+
+      <ConfirmDialog
+        open={deleting !== null}
+        title="Excluir anotação"
+        confirmLabel="Excluir"
+        busy={actions.deleteNote.isPending}
+        error={actions.deleteNote.error?.message}
+        onClose={() => setDeleting(null)}
+        onConfirm={() => deleting && actions.deleteNote.mutate({ monthId, noteId: deleting.id }, { onSuccess: () => setDeleting(null) })}
+      >
+        {deleting?.title ? (
+          <>
+            A anotação <strong className="font-semibold text-slate-900">{deleting.title}</strong> sai deste mês. Não dá para desfazer.
+          </>
+        ) : (
+          'Esta anotação sai deste mês. Não dá para desfazer.'
+        )}
+      </ConfirmDialog>
     </section>
   )
 }

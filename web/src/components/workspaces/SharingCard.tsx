@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { CloseIcon, RepeatIcon, TrashIcon } from '@/components/ui/icons'
 import { RowButton } from '@/components/ui/RowButton'
 import { SelectField } from '@/components/ui/SelectField'
@@ -29,11 +30,12 @@ export function SharingCard() {
   const invitations = useInvitations(active.id, isOwner)
   const actions = useSharingActions(active.id)
   const [lastLink, setLastLink] = useState<InvitationLink | null>(null)
+  const [confirming, setConfirming] = useState<{ type: 'leave' } | { type: 'remove'; userId: string; name: string } | null>(null)
 
   function leave() {
-    if (!window.confirm(`Sair do espaço "${active.name}"? Você perde o acesso até ser convidado de novo.`)) return
     actions.removeMember.mutate(me.userId, {
       onSuccess: () => {
+        setConfirming(null)
         const next = workspaces.find((w) => w.id !== active.id)
         if (next) setActiveId(next.id)
         navigate('/')
@@ -83,15 +85,16 @@ export function SharingCard() {
                     icon={TrashIcon}
                     tone="danger"
                     aria-label={`Remover ${m.displayName} do espaço`}
-                    onClick={() => window.confirm(`Remover ${m.displayName} do espaço?`) && actions.removeMember.mutate(m.userId)}
+                    onClick={() => {
+                      actions.removeMember.reset()
+                      setConfirming({ type: 'remove', userId: m.userId, name: m.displayName })
+                    }}
                   >
                     Remover
                   </RowButton>
                 </div>
               ) : (
-                <span className="shrink-0 rounded-full bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-800">
-                  {workspaceRoleLabel[m.role]}
-                </span>
+                <span className="shrink-0 rounded-full bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-800">{workspaceRoleLabel[m.role]}</span>
               )}
             </li>
           )
@@ -103,9 +106,7 @@ export function SharingCard() {
           <InviteForm
             pending={actions.invite.isPending}
             error={actions.invite.error?.message}
-            onSubmit={(email, role) =>
-              actions.invite.mutate({ email, role }, { onSuccess: (result) => setLastLink(result) })
-            }
+            onSubmit={(email, role) => actions.invite.mutate({ email, role }, { onSuccess: (result) => setLastLink(result) })}
           />
           {lastLink && <CopyLink invitation={lastLink} />}
 
@@ -144,11 +145,41 @@ export function SharingCard() {
 
       {!isOwner && (
         <div className="mt-5 border-t border-slate-100 pt-4">
-          <Button variant="secondary" loading={actions.removeMember.isPending} onClick={leave}>
+          <Button
+            variant="secondary"
+            loading={actions.removeMember.isPending}
+            onClick={() => {
+              actions.removeMember.reset()
+              setConfirming({ type: 'leave' })
+            }}
+          >
             Sair deste espaço
           </Button>
         </div>
       )}
+
+      <ConfirmDialog
+        open={confirming !== null}
+        title={confirming?.type === 'leave' ? 'Sair do espaço' : 'Remover pessoa'}
+        confirmLabel={confirming?.type === 'leave' ? 'Sair do espaço' : 'Remover'}
+        busy={actions.removeMember.isPending}
+        error={actions.removeMember.error?.message}
+        onClose={() => setConfirming(null)}
+        onConfirm={() => {
+          if (confirming?.type === 'leave') leave()
+          else if (confirming) actions.removeMember.mutate(confirming.userId, { onSuccess: () => setConfirming(null) })
+        }}
+      >
+        {confirming?.type === 'leave' ? (
+          <>
+            Você perde o acesso a <strong className="font-semibold text-slate-900">{active.name}</strong> até ser convidado de novo.
+          </>
+        ) : confirming ? (
+          <>
+            <strong className="font-semibold text-slate-900">{confirming.name}</strong> perde o acesso a {active.name} até ser convidado de novo.
+          </>
+        ) : null}
+      </ConfirmDialog>
     </Card>
   )
 }

@@ -59,8 +59,8 @@ body {
 /* Movimento: curto e com saída suave (ease-out expo). Quem pede menos movimento no sistema não vê nenhum. */
 @theme {
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
-  --animate-rise: rise 360ms var(--ease-out-expo) both;
-  --animate-fade: fade 220ms var(--ease-out-expo) both;
+  --animate-rise: rise 360ms var(--ease-out-expo) backwards;
+  --animate-fade: fade 220ms var(--ease-out-expo) backwards;
   --animate-pop: pop 320ms var(--ease-out-expo) both;
   --animate-grow: grow 900ms var(--ease-out-expo) both;
   --animate-grow-y: grow-y 800ms var(--ease-out-expo) both;

@@ -37,25 +37,24 @@ export function CategoriesCard() {
       {categories.length > 0 && (
         <ul className="divide-y divide-slate-100 rounded-lg ring-1 ring-slate-200">
           {categories.map((category) => (
-            <li key={category.id} className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2">
+            <li key={category.id} className="flex min-h-12 items-center gap-3 px-3 py-1.5">
               {editingId === category.id ? (
                 <RenameForm
                   category={category}
                   saving={actions.update.isPending}
                   onCancel={() => setEditingId(null)}
-                  onSave={(newName) =>
-                    actions.update.mutate({ id: category.id, input: { name: newName, active: category.active } }, { onSuccess: () => setEditingId(null) })
-                  }
+                  onSave={(newName) => actions.update.mutate({ id: category.id, input: { name: newName, active: category.active } }, { onSuccess: () => setEditingId(null) })}
                 />
               ) : (
                 <>
-                  <span className="min-w-0 flex-1 basis-40 truncate font-medium">
+                  <span className="min-w-0 flex-1 truncate font-medium">
                     <span className={category.active ? 'text-slate-900' : 'text-slate-400 line-through'}>{category.name}</span>
                     {!category.active && <span className="ml-2 text-xs font-normal text-slate-500">desativada</span>}
                   </span>
                   {canEdit && (
                     <div className="flex shrink-0 items-center gap-1.5">
                       <RowButton
+                        compact
                         icon={PencilIcon}
                         aria-label={`Renomear ${category.name}`}
                         onClick={() => {
@@ -66,8 +65,9 @@ export function CategoriesCard() {
                         Renomear
                       </RowButton>
                       <RowButton
+                        compact
                         icon={category.active ? EyeOffIcon : EyeIcon}
-                      className="min-w-27"
+                        className="sm:min-w-27"
                         aria-label={`${category.active ? 'Desativar' : 'Ativar'} ${category.name}`}
                         onClick={() => actions.update.mutate({ id: category.id, input: { name: category.name, active: !category.active } })}
                         disabled={actions.update.isPending}
