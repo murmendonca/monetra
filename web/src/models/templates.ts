@@ -24,6 +24,8 @@ export interface InstallmentPlan {
   kind: EntryKind
   description: string
   installmentAmount: number
+  /** Parcelas com valores diferentes: o valor de cada uma, da 1 até o total (nulo = todas iguais). */
+  installmentAmounts: number[] | null
   totalInstallments: number
   firstInstallmentNumber: number
   firstYear: number

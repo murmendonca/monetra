@@ -23,6 +23,7 @@ export const templateService = {
     workspaceId: number,
     data: Omit<TemplateData, 'amount'> & {
       installmentAmount: number
+      installmentAmounts?: number[]
       totalInstallments: number
       firstInstallmentNumber: number
       firstYear: number
@@ -33,7 +34,13 @@ export const templateService = {
   updatePlan: (
     workspaceId: number,
     id: number,
-    data: Omit<TemplateData, 'amount'> & { installmentAmount: number; applyToPendingEntries: boolean; totalInstallments?: number } & FromMonth,
+    data: Omit<TemplateData, 'amount'> & {
+      installmentAmount: number
+      /** Valor de cada parcela (com o total novo). Sem ele não mexe nos valores; vazio volta a ter um valor só. */
+      installmentAmounts?: number[]
+      applyToPendingEntries: boolean
+      totalInstallments?: number
+    } & FromMonth,
   ) => api.put<InstallmentPlan>(`${base(workspaceId)}/installment-plans/${id}`, data),
 
   endPlan: (workspaceId: number, id: number, lastYear: number, lastMonth: number) => api.post<void>(`${base(workspaceId)}/installment-plans/${id}/end`, { lastYear, lastMonth }),

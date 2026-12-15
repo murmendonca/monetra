@@ -45,22 +45,29 @@ public class UpdateInstallmentPlanCommandHandler(
 
         var today = BusinessCalendar.Today(timeProvider);
         var currentMonth = MonthMath.FirstDay(today.Year, today.Month);
+        var from = command is { FromYear: int year, FromMonth: int month } ? MonthMath.FirstDay(year, month) : currentMonth;
+
+        // O total muda antes dos valores: a lista de valores vem com o total novo.
+        var totalChanged = command.TotalInstallments is int total && total != plan.TotalInstallments;
+        if (totalChanged)
+            plan.ChangeTotal(command.TotalInstallments!.Value, await entryRepository.HighestPaidInstallmentAsync(plan.Id, ct));
+
+        if (command.InstallmentAmounts is not null)
+            plan.SetAmounts(command.InstallmentAmounts);
+        else if (plan.HasVariableAmounts && command.FromYear is not null)
+            plan.SetAmountFrom(plan.InstallmentNumberFor(from) ?? plan.FirstInstallmentNumber, command.InstallmentAmount);
+
+        if (totalChanged)
+            foreach (var entry in await entryGenerator.FitToPlanEndAsync(plan, currentUser.UserId, ct))
+                entryRepository.Remove(entry);
 
         if (command.ApplyToPendingEntries)
         {
-            var from = command is { FromYear: int year, FromMonth: int month } ? MonthMath.FirstDay(year, month) : currentMonth;
             foreach (var entry in await entryGenerator.PendingEntriesAsync(plan, from, ct))
             {
-                entry.Update(group, plan.Description, plan.InstallmentAmount, plan.DueDay, plan.Notes, currentUser.UserId);
+                entry.Update(group, plan.Description, plan.AmountFor(entry.InstallmentNumber ?? 0), plan.DueDay, plan.Notes, currentUser.UserId);
                 entry.SetCategory(category, currentUser.UserId);
             }
-        }
-
-        if (command.TotalInstallments is int total && total != plan.TotalInstallments)
-        {
-            plan.ChangeTotal(total, await entryRepository.HighestPaidInstallmentAsync(plan.Id, ct));
-            foreach (var entry in await entryGenerator.FitToPlanEndAsync(plan, currentUser.UserId, ct))
-                entryRepository.Remove(entry);
         }
 
         await unitOfWork.CommitAsync(ct);

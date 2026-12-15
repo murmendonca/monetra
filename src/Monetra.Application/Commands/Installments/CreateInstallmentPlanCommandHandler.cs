@@ -40,6 +40,7 @@ public class CreateInstallmentPlanCommandHandler(
             command.FirstInstallmentNumber, MonthMath.FirstDay(command.FirstYear, command.FirstMonth),
             command.DueDay, command.Notes, currentUser.UserId);
         plan.SetCategory(category);
+        plan.SetAmounts(command.InstallmentAmounts);
 
         await planRepository.AddAsync(plan, ct);
         await entryGenerator.ApplyToOpenMonthsAsync(plan, currentUser.UserId, ct);

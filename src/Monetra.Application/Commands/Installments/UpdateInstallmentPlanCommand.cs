@@ -20,6 +20,13 @@ public class UpdateInstallmentPlanCommand : BaseCommand<InstallmentPlanResponse>
     public int GroupId { get; set; }
     public string Description { get; set; } = string.Empty;
     public decimal InstallmentAmount { get; set; }
+
+    /// <summary>
+    /// Valor de cada parcela, da 1 até o total (já com o total novo, se ele mudar). Nulo = não mexe nos valores;
+    /// vazio = volta a ter um valor só. Num parcelamento de valores diferentes sem esta lista, "este e os próximos"
+    /// (<see cref="FromYear"/>/<see cref="FromMonth"/>) dá o novo valor à parcela daquele mês e às seguintes.
+    /// </summary>
+    public List<decimal>? InstallmentAmounts { get; set; }
     public int? DueDay { get; set; }
     public string? Notes { get; set; }
     public bool ApplyToPendingEntries { get; set; }

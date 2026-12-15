@@ -321,7 +321,7 @@ public class Entry : Entity<int>, IUserAudited
 
     internal static Entry FromInstallment(Month month, InstallmentPlan plan, Group group, int number, Guid userId)
     {
-        return new Entry(month, group, plan.Description, plan.InstallmentAmount, plan.DueDay, plan.Notes, userId)
+        return new Entry(month, group, plan.Description, plan.AmountFor(number), plan.DueDay, plan.Notes, userId)
         {
             InstallmentPlan = plan,
             InstallmentPlanId = plan.Id == 0 ? null : plan.Id,

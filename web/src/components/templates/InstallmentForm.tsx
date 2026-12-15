@@ -7,11 +7,15 @@ import { currentMonth, formatAmountInput, formatCurrency, maskAmount, onlyDigits
 import { fromMonthInput, toMonthInput } from '@/lib/monthInput'
 import type { Category, Group } from '@/models/month'
 import type { InstallmentPlan } from '@/models/templates'
+import { InstallmentAmountsField } from './InstallmentAmountsField'
+import { amountsToInputs, parseAmounts, resizeAmounts } from '@/lib/installmentAmounts'
 
 export interface InstallmentFormValues {
   groupId: number
   description: string
   installmentAmount: number
+  /** Valores diferentes por parcela (um por parcela, da 1 até o total); vazio = voltar a um valor só. */
+  installmentAmounts?: number[]
   totalInstallments: number
   firstInstallmentNumber: number
   firstYear: number
@@ -50,17 +54,27 @@ export function InstallmentForm({ groups, categories, plan, formId, error, onSub
   const [notes, setNotes] = useState(plan?.notes ?? '')
   const [categoryId, setCategoryId] = useState<number | null>(plan?.categoryId ?? null)
   const [applyToPending, setApplyToPending] = useState(true)
+  const [variable, setVariable] = useState(!!plan?.installmentAmounts)
+  const [amountValues, setAmountValues] = useState(amountsToInputs(plan?.installmentAmounts))
   const [localError, setLocalError] = useState<string | null>(null)
 
   const parsedAmount = parseCurrency(amount)
   const totalNumber = Number(total)
-  const preview = parsedAmount !== null && totalNumber > 0 ? formatCurrency(parsedAmount * totalNumber) : null
+  const firstNumberValue = plan?.firstInstallmentNumber ?? Math.max(1, Number(firstNumber) || 1)
+  const firstMonthValue = fromMonthInput(first)
+  const shownValues = resizeAmounts(amountValues, totalNumber > 0 && totalNumber <= 480 ? totalNumber : 0, amount)
+  // Parcelas antes da primeira cadastrada não aparecem; levam o valor da primeira, só para a lista ficar completa.
+  const fullValues = shownValues.map((v, i) => (i < firstNumberValue - 1 ? (shownValues[firstNumberValue - 1] ?? v) : v))
+  const variableAmounts = variable ? parseAmounts(fullValues) : null
+  const preview = !variable && parsedAmount !== null && totalNumber > 0 ? formatCurrency(parsedAmount * totalNumber) : null
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
     const firstMonth = fromMonthInput(first)
-    if (parsedAmount === null) return setLocalError('Informe um valor válido, por exemplo 1.234,56.')
     if (!Number.isInteger(totalNumber) || totalNumber < 1 || totalNumber > 480) return setLocalError('Informe o total de parcelas, de 1 a 480.')
+    if (variable && !variableAmounts) return setLocalError('Informe o valor de cada parcela, por exemplo 1.234,56.')
+    const installmentAmount = variableAmounts ? variableAmounts[firstNumberValue - 1] : parsedAmount
+    if (installmentAmount === null || installmentAmount === undefined) return setLocalError('Informe um valor válido, por exemplo 1.234,56.')
     if (plan && totalNumber < plan.firstInstallmentNumber)
       return setLocalError(`O parcelamento começa na parcela ${plan.firstInstallmentNumber}: o total não pode ser menor que isso.`)
     if (!firstMonth) return setLocalError('Informe o mês da primeira parcela.')
@@ -68,7 +82,8 @@ export function InstallmentForm({ groups, categories, plan, formId, error, onSub
     onSubmit({
       groupId,
       description: description.trim(),
-      installmentAmount: parsedAmount,
+      installmentAmount,
+      installmentAmounts: variableAmounts ?? (plan?.installmentAmounts ? [] : undefined),
       totalInstallments: totalNumber,
       firstInstallmentNumber: Number(firstNumber) || 1,
       firstYear: firstMonth.year,
@@ -93,7 +108,11 @@ export function InstallmentForm({ groups, categories, plan, formId, error, onSub
       <CategorySelect categories={categories} value={categoryId} onChange={setCategoryId} />
       <TextField label="Descrição" required maxLength={120} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Ex.: Geladeira" />
       <div className="grid grid-cols-2 gap-3">
-        <TextField label="Valor da parcela (R$)" required inputMode="numeric" value={amount} onChange={(e) => setAmount(maskAmount(e.target.value))} placeholder="0,00" />
+        {variable ? (
+          <p className="self-end pb-2.5 text-sm text-slate-500">Valores na lista abaixo.</p>
+        ) : (
+          <TextField label="Valor da parcela (R$)" required inputMode="numeric" value={amount} onChange={(e) => setAmount(maskAmount(e.target.value))} placeholder="0,00" />
+        )}
         <TextField
           label="Vence dia"
           type="text"
@@ -143,6 +162,21 @@ export function InstallmentForm({ groups, categories, plan, formId, error, onSub
                 ? `As parcelas depois da ${totalNumber} saem dos meses em aberto. Não dá para ficar abaixo de uma já paga.`
                 : 'Aumentar lança as parcelas que faltam; diminuir tira as do fim.'
           }
+        />
+      )}
+      {totalNumber >= 2 && totalNumber <= 480 && firstMonthValue && (
+        <InstallmentAmountsField
+          enabled={variable}
+          onToggle={(on) => {
+            setVariable(on)
+            if (on) setAmountValues(resizeAmounts(amountValues.length ? amountValues : [amount], totalNumber, amount))
+            else if (variableAmounts) setAmount(formatAmountInput(variableAmounts[firstNumberValue - 1]))
+          }}
+          values={shownValues}
+          onChange={setAmountValues}
+          firstNumber={firstNumberValue}
+          firstYear={plan?.firstYear ?? firstMonthValue.year}
+          firstMonth={plan?.firstMonth ?? firstMonthValue.month}
         />
       )}
       <TextField label="Observação" maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="opcional" />

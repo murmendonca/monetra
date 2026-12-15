@@ -8,8 +8,9 @@ public class InstallmentOutlookTests
 {
     private static readonly DateOnly Nov = new(2026, 11, 1);
 
-    private static InstallmentPlanResponse Plan(decimal amount, int remaining, int lastYear, int lastMonth, EntryKind kind = EntryKind.Expense) =>
-        new(1, 2, "Demais Despesas", kind, "Geladeira", amount, 10, 1, 2026, 1, lastYear, lastMonth, 10, null,
+    private static InstallmentPlanResponse Plan(decimal amount, int remaining, int lastYear, int lastMonth, EntryKind kind = EntryKind.Expense,
+        decimal[]? amounts = null) =>
+        new(1, 2, "Demais Despesas", kind, "Geladeira", amount, amounts, 10, 1, 2026, 1, lastYear, lastMonth, 10, null,
             PaidInstallments: 10 - remaining, RemainingInstallments: remaining, RemainingAmount: remaining * amount,
             EndedEarly: false, Finished: false, CardId: null, CardName: null, CategoryId: null, Audit: new(null, default, null, default));
 
@@ -25,6 +26,18 @@ public class InstallmentOutlookTests
         Assert.Equal((2027, 1), (outlook.EndYear, outlook.EndMonth));
         Assert.Equal([(2026, 11), (2026, 12), (2027, 1)], outlook.Months.Select(m => (m.Year, m.Month)));
         Assert.Equal(300m, outlook.CurrentMonthAmount);
+    }
+
+    [Fact(DisplayName = "Parcelas com valores diferentes: cada mês soma o valor da sua parcela")]
+    public void Plan_VariableAmounts()
+    {
+        // 10 parcelas, faltam as 3 últimas (8, 9 e 10), de nov a jan.
+        var amounts = new[] { 100m, 100m, 100m, 100m, 100m, 100m, 100m, 200m, 300m, 400m };
+        var outlook = InstallmentOutlookResponse.Build(Nov, [Plan(100m, 3, 2027, 1, amounts: amounts)], []);
+
+        Assert.Equal(900m, outlook.TotalRemaining);
+        Assert.Equal([200m, 300m, 400m], outlook.Months.Select(m => m.Amount));
+        Assert.True(outlook.Items.Single().VariableAmounts);
     }
 
     [Fact(DisplayName = "Parcelamento de entrada ou já quitado não entra na conta")]

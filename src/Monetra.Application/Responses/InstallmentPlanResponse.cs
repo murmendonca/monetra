@@ -10,6 +10,7 @@ public record InstallmentPlanResponse(
     EntryKind Kind,
     string Description,
     decimal InstallmentAmount,
+    IReadOnlyList<decimal>? InstallmentAmounts,
     int TotalInstallments,
     int FirstInstallmentNumber,
     int FirstYear,
@@ -35,12 +36,13 @@ public record InstallmentPlanResponse(
         var lastNumber = p.InstallmentNumberFor(p.LastMonth) ?? p.FirstInstallmentNumber - 1;
         var paid = Math.Min(p.FirstInstallmentNumber - 1 + paidInApp, lastNumber);
         var remaining = Math.Max(lastNumber - paid, 0);
+        var remainingAmount = Enumerable.Range(paid + 1, remaining).Sum(p.AmountFor);
 
         return new InstallmentPlanResponse(
-            p.Id, p.GroupId, p.Group!.Name, p.Group.Kind, p.Description, p.InstallmentAmount,
+            p.Id, p.GroupId, p.Group!.Name, p.Group.Kind, p.Description, p.InstallmentAmount, p.InstallmentAmounts,
             p.TotalInstallments, p.FirstInstallmentNumber,
             p.FirstMonth.Year, p.FirstMonth.Month, p.LastMonth.Year, p.LastMonth.Month,
-            p.DueDay, p.Notes, paid, remaining, remaining * p.InstallmentAmount,
+            p.DueDay, p.Notes, paid, remaining, remainingAmount,
             EndedEarly: p.EndedAfterMonth is not null,
             Finished: p.IsFinished(currentMonth),
             p.CardId,

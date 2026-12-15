@@ -5,6 +5,8 @@ import type { Category, Entry, EntryInput, EntryKind, FollowingCopy, Group, NewP
 import { findSimilar, visibleMatches, type Match, type MonthItem } from '@/lib/duplicates'
 import { DuplicateWarning, type DuplicateAction } from './DuplicateWarning'
 import type { TemplateData } from '@/models/templates'
+import { InstallmentAmountsField } from '@/components/templates/InstallmentAmountsField'
+import { parseAmounts, resizeAmounts } from '@/lib/installmentAmounts'
 
 type Kind = 'expense' | 'income' | 'card'
 type Repeat = 'once' | 'monthly' | 'installments'
@@ -16,7 +18,7 @@ export type EntrySubmission =
   | { type: 'entry'; input: EntryInput; paid: boolean; scope: 'this' | 'following'; planTotal?: number }
   /** months: quantos meses lançar (nulo = sem fim). */
   | { type: 'recurrence'; input: TemplateData & { months: number | null } }
-  | { type: 'plan'; input: Omit<TemplateData, 'amount'> & { installmentAmount: number; totalInstallments: number } }
+  | { type: 'plan'; input: Omit<TemplateData, 'amount'> & { installmentAmount: number; installmentAmounts?: number[]; totalInstallments: number } }
   | { type: 'purchase'; billId: number; input: NewPurchaseInput }
   /** "Atualizar este": em vez de lançar outro, aplica o que foi digitado num lançamento que já existe no mês. */
   | { type: 'update-existing'; entryId: number; input: EntryInput }
@@ -227,6 +229,9 @@ export function EntryForm({
   const notedInstallment = entry?.notes?.match(notedInstallmentPattern)
   const [parcels, setParcels] = useState(notedInstallment?.[2] ?? '2')
   const [currentParcel, setCurrentParcel] = useState(notedInstallment?.[1] ?? '1')
+  // Parcelado novo com "Valores diferentes por parcela": um valor por parcela.
+  const [variable, setVariable] = useState(false)
+  const [amountValues, setAmountValues] = useState<string[]>([])
   // Parcela de um parcelamento: o total pode mudar (aumentar lança as que faltam, diminuir tira as do fim).
   const [planTotalText, setPlanTotalText] = useState(entry?.installmentTotal?.toString() ?? '')
   const [limited, setLimited] = useState(false)
@@ -260,8 +265,12 @@ export function EntryForm({
 
   // Ao trocar de tipo, o grupo escolhido pode não valer mais: cai no primeiro do tipo.
   const effectiveGroupId = kindGroups.some((g) => g.id === groupId) ? groupId : (kindGroups[0]?.id ?? 0)
-  const parsedAmount = parseCurrency(amount)
   const parcelCount = Math.max(2, Math.min(480, Number(parcels) || 2))
+  const variableOn = !editing && kind !== 'card' && repeat === 'installments' && variable
+  const shownAmounts = resizeAmounts(amountValues, parcelCount, amount)
+  const variableAmounts = variableOn ? parseAmounts(shownAmounts) : null
+  // Com valores diferentes, o valor "do lançamento" é o da primeira parcela.
+  const parsedAmount = variableOn ? (variableAmounts?.[0] ?? null) : parseCurrency(amount)
   const currentNumber = Math.max(1, Number(currentParcel) || 1)
   const monthCount = Math.max(1, Math.min(480, Number(monthsText) || 1))
   const isCard = kind === 'card'
@@ -314,6 +323,8 @@ export function EntryForm({
     }
     if (repeat === 'installments') {
       const last = shiftMonth(year, month, parcelCount - 1)
+      if (variableOn && variableAmounts)
+        return `${parcelCount} parcelas de valores diferentes (total ${formatCurrency(variableAmounts.reduce((a, b) => a + b, 0))}), de ${shortMonths[month - 1]}/${String(year).slice(2)} a ${shortMonths[last.month - 1]}/${String(last.year).slice(2)}.`
       return `${parcelCount} parcelas de ${value} (total ${formatCurrency(parsedAmount * parcelCount)}), de ${shortMonths[month - 1]}/${String(year).slice(2)} a ${shortMonths[last.month - 1]}/${String(last.year).slice(2)}.`
     }
     return null
@@ -322,6 +333,7 @@ export function EntryForm({
   function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const keepOpen = (e.nativeEvent as SubmitEvent).submitter?.dataset.keep === 'true'
+    if (variableOn && !variableAmounts) return setLocalError('Informe o valor de cada parcela, por exemplo 1.234,56.')
     if (parsedAmount === null || parsedAmount <= 0) return setLocalError('Informe um valor válido, por exemplo 1.234,56.')
     if (!description.trim()) return setLocalError('Informe uma descrição.')
     if (needsDuplicateAnswer) {
@@ -358,7 +370,11 @@ export function EntryForm({
     if (!effectiveGroupId) return setLocalError('Escolha um grupo.')
     const common = { ...base, groupId: effectiveGroupId, dueDay: day }
     if (!editing && repeat === 'monthly') return onSubmit({ type: 'recurrence', input: { ...common, amount: parsedAmount, months: limited ? monthCount : null } }, keepOpen)
-    if (!editing && repeat === 'installments') return onSubmit({ type: 'plan', input: { ...common, installmentAmount: parsedAmount, totalInstallments: parcelCount } }, keepOpen)
+    if (!editing && repeat === 'installments')
+      return onSubmit(
+        { type: 'plan', input: { ...common, installmentAmount: parsedAmount, installmentAmounts: variableAmounts ?? undefined, totalInstallments: parcelCount } },
+        keepOpen,
+      )
     if (makingFixed)
       return onSubmit(
         {
@@ -453,7 +469,8 @@ export function EntryForm({
         />
       )}
 
-      <div>
+      {/* Com valores diferentes por parcela, os valores ficam na lista das parcelas. */}
+      <div hidden={variableOn}>
         <label htmlFor={`${formId}-amount`} className="mb-1 block text-sm font-medium text-slate-700">
           {repeat === 'installments' ? 'Valor de cada parcela' : 'Valor'}
         </label>
@@ -690,6 +707,22 @@ export function EntryForm({
             {isCard ? 'As próximas parcelas entram nas faturas dos meses seguintes.' : 'As próximas parcelas entram nos meses seguintes.'}
           </p>
         </div>
+      )}
+
+      {!editing && repeat === 'installments' && !isCard && (
+        <InstallmentAmountsField
+          enabled={variable}
+          onToggle={(on) => {
+            setVariable(on)
+            if (on) setAmountValues(resizeAmounts(amountValues.length ? amountValues : [amount], parcelCount, amount))
+            else if (shownAmounts[0]) setAmount(shownAmounts[0])
+          }}
+          values={shownAmounts}
+          onChange={setAmountValues}
+          firstNumber={1}
+          firstYear={year}
+          firstMonth={month}
+        />
       )}
 
       {converting && (

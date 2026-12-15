@@ -45,12 +45,12 @@ export function InstallmentOutlook({ workspaceId, onManage }: { workspaceId: num
       <dl className="grid grid-cols-2 gap-2">
         <div className="min-w-0 rounded-lg bg-slate-50 px-3 py-2.5">
           <dt className="text-[11px] font-medium text-slate-500">Fixos por mês</dt>
-          <dd className="mt-0.5 truncate text-lg font-semibold text-slate-900 tabular-nums">{formatCurrency(monthlyFixed)}</dd>
+          <dd className="mt-0.5 truncate text-base font-semibold text-slate-900 tabular-nums min-[400px]:text-lg">{formatCurrency(monthlyFixed)}</dd>
           <dd className="text-[11px] text-slate-500 tabular-nums">{fixedActive.length === 1 ? '1 fixo' : `${fixedActive.length} fixos`}</dd>
         </div>
         <div className="min-w-0 rounded-lg bg-slate-50 px-3 py-2.5">
           <dt className="text-[11px] font-medium text-slate-500">Parcelas a pagar</dt>
-          <dd className="mt-0.5 truncate text-lg font-semibold text-slate-900 tabular-nums">{formatCurrency(data.totalRemaining)}</dd>
+          <dd className="mt-0.5 truncate text-base font-semibold text-slate-900 tabular-nums min-[400px]:text-lg">{formatCurrency(data.totalRemaining)}</dd>
           <dd className="text-[11px] text-slate-500 tabular-nums">
             {data.endYear && data.endMonth ? `até ${monthShort(data.endYear, data.endMonth)}/${String(data.endYear).slice(2)}` : 'nenhuma'}
           </dd>
@@ -99,7 +99,9 @@ export function InstallmentOutlook({ workspaceId, onManage }: { workspaceId: num
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm text-slate-900">{item.description}</span>
                   <span className="block truncate text-xs text-slate-500 tabular-nums">
-                    {item.remainingInstallments}× {formatCurrency(item.installmentAmount)}
+                    {item.variableAmounts
+                      ? `${item.remainingInstallments} parcelas de valores diferentes`
+                      : `${item.remainingInstallments}× ${formatCurrency(item.installmentAmount)}`}
                   </span>
                 </span>
                 <span className="shrink-0 text-sm font-semibold text-slate-900 tabular-nums">{formatCurrency(item.remainingAmount)}</span>

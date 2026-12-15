@@ -587,6 +587,10 @@ namespace Monetra.Infra.Migrations
                         .HasColumnType("numeric(14,2)")
                         .HasColumnName("installment_amount");
 
+                    b.PrimitiveCollection<decimal[]>("InstallmentAmounts")
+                        .HasColumnType("numeric(14,2)[]")
+                        .HasColumnName("installment_amounts");
+
                     b.Property<string>("Notes")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")

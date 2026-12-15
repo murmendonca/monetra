@@ -15,6 +15,13 @@ public class InstallmentPlan : Entity<int>, IUserAudited
     public int GroupId { get; private set; }
     public string Description { get; private set; } = string.Empty;
     public decimal InstallmentAmount { get; private set; }
+
+    /// <summary>
+    /// Parcelas com valores diferentes: o valor de cada parcela, da 1 até a última (posição 0 = parcela 1).
+    /// Nulo = todas valem <see cref="InstallmentAmount"/>.
+    /// </summary>
+    public decimal[]? InstallmentAmounts { get; private set; }
+
     public int TotalInstallments { get; private set; }
 
     /// <summary>Número da parcela que cai em <see cref="FirstMonth"/> (permite cadastrar algo já em andamento, ex.: 3/10).</summary>
@@ -86,6 +93,59 @@ public class InstallmentPlan : Entity<int>, IUserAudited
 
     public bool IsFinished(DateOnly currentMonth) => LastMonth < currentMonth;
 
+    /// <summary>As parcelas têm valores diferentes (o valor de cada uma vem de <see cref="InstallmentAmounts"/>).</summary>
+    public bool HasVariableAmounts => InstallmentAmounts is not null;
+
+    /// <summary>Valor da parcela de número informado.</summary>
+    public decimal AmountFor(int number) =>
+        InstallmentAmounts is { } amounts && number >= 1 && number <= amounts.Length ? amounts[number - 1] : InstallmentAmount;
+
+    /// <summary>
+    /// Define o valor de cada parcela (uma posição por parcela, da 1 até o total). Nulo ou vazio volta a ter um valor só,
+    /// o <see cref="InstallmentAmount"/>.
+    /// </summary>
+    public void SetAmounts(IReadOnlyList<decimal>? amounts)
+    {
+        if (amounts is null || amounts.Count == 0)
+        {
+            InstallmentAmounts = null;
+            return;
+        }
+
+        if (amounts.Count != TotalInstallments)
+            throw new DomainException($"Informe o valor das {TotalInstallments} parcelas.");
+
+        foreach (var amount in amounts)
+            EntryData.ValidateAmount(amount);
+
+        InstallmentAmounts = amounts.ToArray();
+    }
+
+    /// <summary>Num parcelamento de valores diferentes, muda o valor de uma parcela (ex.: editada na tela do mês).</summary>
+    public void SetAmountFor(int number, decimal amount)
+    {
+        if (InstallmentAmounts is null || number < 1 || number > InstallmentAmounts.Length)
+            return;
+
+        EntryData.ValidateAmount(amount);
+        var amounts = InstallmentAmounts.ToArray();
+        amounts[number - 1] = amount;
+        InstallmentAmounts = amounts;
+    }
+
+    /// <summary>Num parcelamento de valores diferentes, dá o mesmo valor a esta parcela e às seguintes.</summary>
+    public void SetAmountFrom(int number, decimal amount)
+    {
+        if (InstallmentAmounts is null)
+            return;
+
+        EntryData.ValidateAmount(amount);
+        var amounts = InstallmentAmounts.ToArray();
+        for (var i = Math.Max(number, 1) - 1; i < amounts.Length; i++)
+            amounts[i] = amount;
+        InstallmentAmounts = amounts;
+    }
+
     /// <summary>Número da parcela que cai no mês informado, ou nulo se o mês não é coberto.</summary>
     public int? InstallmentNumberFor(DateOnly reference)
     {
@@ -115,6 +175,12 @@ public class InstallmentPlan : Entity<int>, IUserAudited
 
         if (totalInstallments < highestPaidInstallment)
             throw new DomainException($"A parcela {highestPaidInstallment} já foi paga: o total não pode ser menor que {highestPaidInstallment}.");
+
+        // Valores diferentes: as parcelas novas repetem o valor da última; as que saem levam o valor junto.
+        if (InstallmentAmounts is { } amounts && amounts.Length != totalInstallments)
+            InstallmentAmounts = Enumerable.Range(0, totalInstallments)
+                .Select(i => i < amounts.Length ? amounts[i] : amounts[^1])
+                .ToArray();
 
         TotalInstallments = totalInstallments;
         EndedAfterMonth = null;

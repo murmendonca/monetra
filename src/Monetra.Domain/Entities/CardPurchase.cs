@@ -36,7 +36,7 @@ public class CardPurchase : Entity<int>, IUserAudited
     }
 
     internal static CardPurchase FromInstallment(Entry bill, InstallmentPlan plan, int number, Guid userId) =>
-        new(bill, plan.Description, plan.InstallmentAmount, purchaseDate: null, userId)
+        new(bill, plan.Description, plan.AmountFor(number), purchaseDate: null, userId)
         {
             InstallmentPlan = plan,
             InstallmentPlanId = plan.Id == 0 ? null : plan.Id,

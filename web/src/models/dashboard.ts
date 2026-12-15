@@ -67,6 +67,7 @@ export interface InstallmentOutlookItem {
   description: string
   groupName: string
   installmentAmount: number
+  variableAmounts: boolean
   remainingInstallments: number
   remainingAmount: number
   lastYear: number

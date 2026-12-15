@@ -19,6 +19,8 @@ public class InstallmentPlanMap : IEntityTypeConfiguration<InstallmentPlan>
         builder.Property(p => p.Id).UseIdentityByDefaultColumn();
         builder.Property(p => p.Description).IsRequired().HasMaxLength(Entry.DescriptionMaxLength);
         builder.Property(p => p.InstallmentAmount).IsRequired().HasPrecision(14, 2);
+        builder.Property(p => p.InstallmentAmounts).HasColumnType("numeric(14,2)[]");
+        builder.Ignore(p => p.HasVariableAmounts);
         builder.Property(p => p.Notes).HasMaxLength(Entry.NotesMaxLength);
         builder.Property(p => p.FirstMonth).IsRequired();
         builder.Ignore(p => p.LastMonth);

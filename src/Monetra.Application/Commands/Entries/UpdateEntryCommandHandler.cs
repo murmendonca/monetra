@@ -57,6 +57,12 @@ public partial class UpdateEntryCommandHandler(
         entry.Update(group, command.Description, command.Amount, command.DueDay, command.Notes, currentUser.UserId);
         entry.SetCategory(category, currentUser.UserId);
 
+        // Parcelamento de valores diferentes: o valor desta parcela fica guardado no parcelamento (vale para os totais e,
+        // se o mês for reaberto, para a parcela lançada de novo).
+        if (entry is { InstallmentPlanId: int planId, InstallmentNumber: int number }
+            && await planRepository.FindAsync(command.WorkspaceId, planId, ct) is { HasVariableAmounts: true } variablePlan)
+            variablePlan.SetAmountFor(number, command.Amount);
+
         // Mudar o grupo, a categoria ou o vencimento vale deste mês em diante: os meses abertos seguintes acompanham.
         // Virar fixo ou parcelamento já leva esses dados ao que cria.
         var converting = command.MakeRecurring || command.TotalInstallments is not null;
