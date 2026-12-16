@@ -81,7 +81,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: production
-      url: https://monetra.lojababychic.com.br
+      url: https://usemonetra.com.br
     steps:
       - uses: actions/download-artifact@v4
         with:
