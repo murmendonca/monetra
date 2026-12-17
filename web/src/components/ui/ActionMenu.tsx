@@ -71,7 +71,7 @@ export function ActionMenu({ label, actions, variant = 'outline' }: { label: str
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         onClick={() => setOpen((v) => !v)}
-        className={`flex size-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${
+        className={`pressable flex size-9 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${
           variant === 'outline' ? `ring-1 ${open ? 'ring-slate-300' : 'ring-slate-200'}` : ''
         } ${open ? 'bg-slate-100 text-slate-900' : ''}`}
       >
@@ -86,7 +86,7 @@ export function ActionMenu({ label, actions, variant = 'outline' }: { label: str
             role="menu"
             aria-label={label}
             style={{ top: pos.top, right: pos.right }}
-            className={`fixed z-50 min-w-44 overflow-hidden rounded-xl bg-white py-1 shadow-lg ring-1 ring-slate-200 ${pos.up ? '-translate-y-full' : ''}`}
+            className={`animate-menu fixed z-50 min-w-44 overflow-hidden rounded-xl bg-white py-1 shadow-lg ring-1 ring-slate-200 ${pos.up ? '-translate-y-full origin-bottom-right' : 'origin-top-right'}`}
           >
             {actions.map((action) => {
               const Icon = action.icon

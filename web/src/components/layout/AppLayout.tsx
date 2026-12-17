@@ -1,6 +1,8 @@
 import type { ComponentType, SVGProps } from 'react'
 import { Logo, LogoMark } from '@/components/ui/Logo'
-import { Link, Outlet, useLocation } from 'react-router-dom'
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import type { MouseEvent } from 'react'
+import { withViewTransition } from '@/lib/motion'
 import { CalendarIcon, HomeIcon, LogoutIcon, SettingsIcon } from '@/components/ui/icons'
 import { useAuth } from '@/hooks/useAuth'
 import { ToastProvider } from '@/contexts/ToastProvider'
@@ -24,6 +26,21 @@ const navItems: NavItem[] = [
   { to: '/configuracoes', label: 'Configurações', short: 'Configurações', match: '/configuracoes', icon: SettingsIcon },
 ]
 
+/**
+ * Trocar de tela pelo menu com transição suave (a página some e a nova aparece; cabeçalho e barra ficam parados).
+ * Ctrl/⌘+clique e afins continuam abrindo em outra aba.
+ */
+function useNavTransition() {
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
+  return (e: MouseEvent<HTMLAnchorElement>, to: string) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+    e.preventDefault()
+    if (pathname === to) return
+    withViewTransition(() => navigate(to))
+  }
+}
+
 function useIsActive() {
   const { pathname } = useLocation()
   return (item: NavItem) => (item.exact ? pathname === item.match : pathname.startsWith(item.match))
@@ -34,6 +51,7 @@ function Sidebar() {
   const { signOut } = useAuth()
   const { me } = useWorkspace()
   const isActive = useIsActive()
+  const goTo = useNavTransition()
   const initial = me.displayName.trim().charAt(0).toUpperCase() || '?'
 
   return (
@@ -56,8 +74,9 @@ function Sidebar() {
             <Link
               key={item.to}
               to={item.to}
+              onClick={(e) => goTo(e, item.to)}
               aria-current={on ? 'page' : undefined}
-              className={`group flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${
+              className={`pressable group flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${
                 on ? 'bg-brand-50 font-semibold text-brand-800' : 'font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900'
               }`}
             >
@@ -118,6 +137,7 @@ function MobileHeader() {
 
 function BottomNav() {
   const isActive = useIsActive()
+  const goTo = useNavTransition()
   return (
     <nav
       aria-label="Principal"
@@ -130,8 +150,9 @@ function BottomNav() {
           <Link
             key={item.to}
             to={item.to}
+            onClick={(e) => goTo(e, item.to)}
             aria-current={on ? 'page' : undefined}
-            className={`flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${on ? 'text-brand-700' : 'text-slate-500'}`}
+            className={`pressable flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${on ? 'text-brand-700' : 'text-slate-500'}`}
           >
             <Icon className="size-5" />
             {item.short}
@@ -150,7 +171,7 @@ export function AppLayout() {
           <Sidebar />
           <div className="lg:pl-60">
             <MobileHeader />
-            <main className="mx-auto max-w-6xl px-4 pt-5 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] sm:pt-6 lg:px-8 lg:pb-10">
+            <main className="[view-transition-name:page] mx-auto max-w-6xl px-4 pt-5 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] sm:pt-6 lg:px-8 lg:pb-10">
               <Outlet />
             </main>
           </div>

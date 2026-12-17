@@ -1,4 +1,6 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
+import { createPortal } from 'react-dom'
+import { haptic } from '@/lib/motion'
 import { ActionMenu, type MenuAction } from '@/components/ui/ActionMenu'
 import { CheckIcon, PencilIcon, PlusIcon, ReceiptIcon, SearchIcon, HistoryIcon, TrashIcon, MoveIcon } from '@/components/ui/icons'
 import { daysBetween, formatCurrency, formatDayMonth, todayIso } from '@/lib/format'
@@ -417,16 +419,19 @@ export function EntryList({
         </div>
       </div>
 
-      {!readOnly && (
-        // No celular o botão de lançar fica fixo embaixo, ao alcance do polegar.
-        <button
-          onClick={() => onAdd(activeGroup?.id)}
-          aria-label={activeGroup ? `Novo lançamento em ${activeGroup.name}` : 'Novo lançamento'}
-          className="fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] z-20 flex size-14 items-center justify-center rounded-2xl bg-brand-700 text-white shadow-lg shadow-brand-700/30 hover:bg-brand-800 sm:hidden"
-        >
-          <PlusIcon className="size-6" />
-        </button>
-      )}
+      {!readOnly &&
+        // No celular o botão de lançar fica fixo embaixo, ao alcance do polegar. Vai direto no <body>: a página desliza ao
+        // trocar de mês, e um "fixed" dentro dela deslizaria junto.
+        createPortal(
+          <button
+            onClick={() => onAdd(activeGroup?.id)}
+            aria-label={activeGroup ? `Novo lançamento em ${activeGroup.name}` : 'Novo lançamento'}
+            className="pressable fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] z-20 flex size-14 items-center justify-center rounded-2xl bg-brand-700 text-white shadow-lg shadow-brand-700/30 hover:bg-brand-800 sm:hidden"
+          >
+            <PlusIcon className="size-6" />
+          </button>,
+          document.body,
+        )}
     </div>
   )
 }
@@ -556,7 +561,7 @@ function SectionBlock({
         <div className={`p-2 ${items.length > 0 ? 'border-t border-slate-100' : ''}`}>
           <button
             onClick={() => onAdd(group.id)}
-            className="group/add flex min-h-11 w-full items-center justify-center gap-2.5 rounded-lg border border-dashed border-slate-300 px-3 text-sm font-medium text-slate-600 transition-[color,background-color,border-color] duration-200 hover:border-brand-400 hover:bg-brand-50/60 hover:text-brand-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 active:scale-[0.99] md:px-3"
+            className="pressable group/add flex min-h-11 w-full items-center justify-center gap-2.5 rounded-lg border border-dashed border-slate-300 px-3 text-sm font-medium text-slate-600 hover:border-brand-400 hover:bg-brand-50/60 hover:text-brand-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 md:px-3"
           >
             <span
               aria-hidden="true"
@@ -630,7 +635,7 @@ function EntryRow({
         : 'font-semibold text-slate-900'
 
   return (
-    <li className="relative overflow-hidden">
+    <li data-swipe-row data-entry-id={entry.id} className="relative overflow-hidden">
       {/* Fica atrás da linha e aparece conforme ela desliza para a esquerda. */}
       {swipe.offset < 0 && (
         <div
@@ -759,7 +764,7 @@ function useSwipeToPay(enabled: boolean, onTrigger: () => void) {
       }
       const next = Math.max(-SWIPE_MAX, Math.min(0, dx))
       // Um toque leve no celular ao passar do limite, para sentir que vai soltar.
-      if (next <= -SWIPE_TRIGGER !== offset <= -SWIPE_TRIGGER) navigator.vibrate?.(8)
+      if (next <= -SWIPE_TRIGGER !== offset <= -SWIPE_TRIGGER) haptic(8)
       setOffset(next)
     },
     onPointerUp() {
@@ -791,7 +796,7 @@ function PayButton({ entry, busy, onClick }: { entry: Entry; busy: boolean; onCl
         onClick={onClick}
         disabled={busy}
         aria-label={`Desfazer: marcar ${entry.description} como não ${isIncome ? 'recebido' : 'pago'}`}
-        className="group inline-flex min-h-9 min-w-[4.75rem] items-center justify-center gap-1 rounded-lg px-2.5 text-sm font-medium text-emerald-700 ring-1 ring-transparent transition-colors hover:bg-white hover:text-slate-600 hover:ring-slate-300 disabled:opacity-60"
+        className="pressable group inline-flex min-h-9 min-w-[4.75rem] items-center justify-center gap-1 rounded-lg px-2.5 text-sm font-medium text-emerald-700 ring-1 ring-transparent hover:bg-white hover:text-slate-600 hover:ring-slate-300 disabled:opacity-60"
       >
         <span className="inline-flex items-center gap-1 group-hover:hidden">
           {/* O visto "salta" ao marcar: a confirmação visível de que o clique pegou. */}
@@ -806,7 +811,7 @@ function PayButton({ entry, busy, onClick }: { entry: Entry; busy: boolean; onCl
       onClick={onClick}
       disabled={busy}
       aria-label={`${verb} ${entry.description}`}
-      className="inline-flex min-h-9 min-w-[4.75rem] items-center justify-center rounded-lg bg-white px-2.5 text-sm font-semibold text-slate-800 ring-1 ring-slate-300 transition-[color,background-color,box-shadow] duration-200 hover:bg-brand-50 hover:text-brand-800 hover:ring-brand-600 active:scale-[0.97] disabled:opacity-60"
+      className="inline-flex min-h-9 min-w-[4.75rem] items-center justify-center rounded-lg bg-white px-2.5 text-sm font-semibold text-slate-800 ring-1 ring-slate-300 pressable hover:bg-brand-50 hover:text-brand-800 hover:ring-brand-600 disabled:opacity-60"
     >
       {busy ? '…' : verb}
     </button>

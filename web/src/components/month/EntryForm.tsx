@@ -79,7 +79,9 @@ function planTotalHint(year: number, month: number, current: number, oldTotal: n
 
 /** Valores do parcelamento para os campos, com o desta parcela vindo do lançamento (pode ter sido mudado só neste mês). */
 function planAmountInputs(plan: InstallmentPlan, number: number, current: string) {
-  const values = plan.installmentAmounts ? amountsToInputs(plan.installmentAmounts) : Array.from({ length: plan.totalInstallments }, () => formatAmountInput(plan.installmentAmount))
+  const values = plan.installmentAmounts
+    ? amountsToInputs(plan.installmentAmounts)
+    : Array.from({ length: plan.totalInstallments }, () => formatAmountInput(plan.installmentAmount))
   if (current) values[number - 1] = current
   return values
 }
@@ -102,7 +104,7 @@ function Segmented<T extends string>({ label, value, options, onChange }: { labe
           role="radio"
           aria-checked={value === key}
           onClick={() => onChange(key)}
-          className={`min-h-9 min-w-0 flex-1 rounded-md px-2 py-1 leading-tight font-medium transition-colors ${
+          className={`pressable min-h-9 min-w-0 flex-1 rounded-md px-2 py-1 leading-tight font-medium ${
             value === key ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
           }`}
         >
@@ -157,7 +159,7 @@ function ScopeQuestion({
               role="radio"
               aria-checked={selected}
               onClick={() => onChange(key)}
-              className={`flex min-h-11 items-center justify-center rounded-lg px-2 text-sm leading-tight font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${
+              className={`pressable flex min-h-11 items-center justify-center rounded-lg px-2 text-sm leading-tight font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${
                 selected ? 'bg-brand-50 text-brand-800 ring-2 ring-brand-600' : 'bg-white text-slate-800 shadow-sm ring-1 ring-slate-300 hover:bg-slate-50 hover:ring-slate-400'
               }`}
             >
@@ -187,7 +189,7 @@ function Chip({ selected, onClick, children }: { selected: boolean; onClick: () 
       type="button"
       aria-pressed={selected}
       onClick={onClick}
-      className={`min-h-9 rounded-full px-3 text-sm font-medium ring-1 transition-colors ${
+      className={`pressable min-h-9 rounded-full px-3 text-sm font-medium ring-1 ${
         selected ? 'bg-brand-50 text-brand-800 ring-brand-600' : 'bg-white text-slate-700 ring-slate-300 hover:bg-slate-50'
       }`}
     >
@@ -539,7 +541,6 @@ export function EntryForm({
         </div>
       )}
 
-
       {(makingFixed || (!editing && repeat === 'monthly' && !isCard)) && (
         <div className="space-y-2">
           <span className="block text-sm font-medium text-slate-700">Até quando</span>
@@ -593,7 +594,6 @@ export function EntryForm({
           </p>
         </div>
       )}
-
 
       {converting && (
         <div className="flex items-end gap-2">
@@ -849,8 +849,8 @@ export function EntryForm({
               ? variableOn
                 ? `Os valores das parcelas valem para o parcelamento. O resto muda só ${monthLabel(year, month).toLowerCase()}.`
                 : planTotalChanged
-                ? `Muda só ${monthLabel(year, month).toLowerCase()}, além do total de parcelas. Nos outros meses, só entram ou saem as parcelas do novo total.`
-                : `Muda só ${monthLabel(year, month).toLowerCase()}. Os outros meses continuam como estão.`
+                  ? `Muda só ${monthLabel(year, month).toLowerCase()}, além do total de parcelas. Nos outros meses, só entram ou saem as parcelas do novo total.`
+                  : `Muda só ${monthLabel(year, month).toLowerCase()}. Os outros meses continuam como estão.`
               : shownScope === 'following'
                 ? `Muda ${monthLabel(year, month).toLowerCase()} e o ${linked} daqui em diante. Meses anteriores e o que já foi pago não mudam.`
                 : null
@@ -928,7 +928,7 @@ function NewItemChip({ label, inputLabel, placeholder, onCreate }: { label: stri
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="min-h-9 rounded-full border border-dashed border-brand-600/50 px-3 text-sm font-medium text-brand-700 hover:bg-brand-50"
+        className="pressable min-h-9 rounded-full border border-dashed border-brand-600/50 px-3 text-sm font-medium text-brand-700 hover:bg-brand-50"
       >
         {label}
       </button>

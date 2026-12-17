@@ -3,7 +3,9 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useToast } from '@/hooks/useToast'
 import { useCards } from '@/hooks/useCards'
 import { monthService } from '@/services/monthService'
-import { Navigate, useParams } from 'react-router-dom'
+import { Navigate, useLocation, useParams } from 'react-router-dom'
+import { useMonthSwipe, type MonthNavState } from '@/hooks/useMonthSwipe'
+import { collapseOut, entryRow, expandIn, haptic } from '@/lib/motion'
 import { BillDetail } from '@/components/month/BillDetail'
 import { EntryForm, type EntrySubmission } from '@/components/month/EntryForm'
 import { EntryList } from '@/components/month/EntryList'
@@ -56,10 +58,13 @@ function MonthContent({ year, month }: { year: number; month: number }) {
   const { data: view, isLoading, error } = useMonth(active.id, year, month)
   const { data: groups = [] } = useGroups(active.id)
   const actions = useMonthActions(active.id, year, month)
+  const swipeProps = useMonthSwipe(year, month)
+  // O mês novo entra pelo lado de onde veio (setas ou deslize); aberto de outro jeito, sobe de leve.
+  const dir = (useLocation().state as MonthNavState)?.dir
+  const enter = dir === 1 ? 'animate-from-right' : dir === -1 ? 'animate-from-left' : 'animate-rise'
 
   return (
-    // Cada mês entra subindo de leve: trocar de mês nas setas fica perceptível sem pesar.
-    <div className={`animate-rise space-y-4 sm:space-y-5 ${canEdit ? 'pb-20 sm:pb-0' : ''}`}>
+    <div {...swipeProps} className={`${enter} touch-pan-y touch-pinch-zoom space-y-4 sm:space-y-5 ${canEdit ? 'pb-20 sm:pb-0' : ''}`}>
       {/* Com o mês aberto, o cabeçalho vem de OpenedMonth, que tem as ações (fechar, novo lançamento). */}
       {!view?.detail && <MonthHeader year={year} month={month} />}
 
@@ -75,7 +80,7 @@ function MonthContent({ year, month }: { year: number; month: number }) {
 function MonthHeader({ year, month, children }: { year: number; month: number; children?: ReactNode }) {
   return (
     // No celular e no tablet a troca de mês gruda logo abaixo do cabeçalho: dá para mudar de mês no meio da lista.
-    <div className="sticky top-[calc(3.75rem+1px)] z-[9] -mx-4 -my-1.5 flex items-center justify-between gap-2 bg-slate-50/95 px-4 py-1.5 backdrop-blur lg:static lg:mx-0 lg:my-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
+    <div className="sticky top-[calc(3.75rem+1px)] z-[9] -mx-4 flex items-center justify-between gap-2 bg-slate-50/95 px-4 py-1.5 backdrop-blur lg:static lg:mx-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
       <MonthNavigator year={year} month={month} />
       {children && <div className="flex shrink-0 items-center gap-2">{children}</div>}
     </div>
@@ -245,7 +250,9 @@ function OpenedMonth({ detail, groups, canEdit, actions }: { detail: MonthDetail
     if (!plan) return
     const following = scope === 'following'
     // Em "só este mês", começa no mês seguinte para não desfazer o que mudou neste lançamento.
-    const from = following ? { fromYear: detail.year, fromMonth: detail.month } : (({ year, month }) => ({ fromYear: year, fromMonth: month }))(shiftMonth(detail.year, detail.month, 1))
+    const from = following
+      ? { fromYear: detail.year, fromMonth: detail.month }
+      : (({ year, month }) => ({ fromYear: year, fromMonth: month }))(shiftMonth(detail.year, detail.month, 1))
     const data = following
       ? { groupId: input.groupId, description: input.description, dueDay: input.dueDay, notes: input.notes, categoryId: input.categoryId }
       : { groupId: plan.groupId, description: plan.description, dueDay: plan.dueDay, notes: plan.notes, categoryId: plan.categoryId }
@@ -331,13 +338,16 @@ function OpenedMonth({ detail, groups, canEdit, actions }: { detail: MonthDetail
   function removeEntry(entry: Entry, includeFollowing: boolean) {
     setDeleting(null)
     const workspaceId = active.id
-    const restore = () =>
+    const restore = () => {
       setHidden((current) => {
         const next = new Set(current)
         next.delete(entry.id)
         return next
       })
-    setHidden((current) => new Set(current).add(entry.id))
+      requestAnimationFrame(() => expandIn(entryRow(entry.id)))
+    }
+    // A linha encolhe e some antes de sair da lista; o aviso com "Desfazer" aparece na hora.
+    void collapseOut(entryRow(entry.id)).then(() => setHidden((current) => new Set(current).add(entry.id)))
     toast({
       message: includeFollowing ? `"${entry.description}" excluído deste mês em diante` : `"${entry.description}" excluído`,
       action: { label: 'Desfazer', onClick: restore },
@@ -356,6 +366,8 @@ function OpenedMonth({ detail, groups, canEdit, actions }: { detail: MonthDetail
   function togglePaid(entry: Entry) {
     const paid = entry.status !== 'Paid'
     const income = entry.kind === 'Income'
+    // Um toque curto de vibração ao pagar (Android), como nos apps de banco.
+    if (paid) haptic(12)
     actions.setPaid.mutate(
       { entryId: entry.id, paid },
       {
@@ -370,6 +382,7 @@ function OpenedMonth({ detail, groups, canEdit, actions }: { detail: MonthDetail
 
   async function payAll(items: Entry[]) {
     const income = items[0]?.kind === 'Income'
+    haptic(12)
     try {
       await Promise.all(items.map((e) => actions.setPaid.mutateAsync({ entryId: e.id, paid: true })))
       toast({
