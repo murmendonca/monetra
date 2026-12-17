@@ -96,7 +96,8 @@ function MobileHeader() {
   const { signOut } = useAuth()
   return (
     <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/95 backdrop-blur lg:hidden">
-      <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2.5">
+      {/* Altura fixa: a barra do mês gruda logo abaixo (top-[calc(3.75rem+1px)] na tela do mês). */}
+      <div className="mx-auto flex h-15 max-w-6xl items-center gap-3 px-4">
         <Link to="/" aria-label="Monetra, ir para o início" className="shrink-0 rounded-lg">
           <LogoMark className="size-8" />
         </Link>

@@ -25,7 +25,7 @@ import { EndForm } from '@/components/templates/EndForm'
 import type { InstallmentPlan, Recurrence } from '@/models/templates'
 import { useCategories, useCategoryActions } from '@/hooks/useCategories'
 import { useWorkspace } from '@/hooks/useWorkspace'
-import { currentMonth, monthLabel } from '@/lib/format'
+import { currentMonth, monthLabel, shiftMonth } from '@/lib/format'
 import { likelyDuplicates, monthItems, type DuplicateOf } from '@/lib/duplicates'
 import { useDuplicateDismissalActions, useDuplicateDismissals } from '@/hooks/useDuplicateDismissals'
 import type { Entry, EntryInput, FollowingCopy, Group, MonthDetail, MonthSummary } from '@/models/month'
@@ -74,7 +74,8 @@ function MonthContent({ year, month }: { year: number; month: number }) {
 
 function MonthHeader({ year, month, children }: { year: number; month: number; children?: ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-2">
+    // No celular e no tablet a troca de mês gruda logo abaixo do cabeçalho: dá para mudar de mês no meio da lista.
+    <div className="sticky top-[calc(3.75rem+1px)] z-[9] -mx-4 -my-1.5 flex items-center justify-between gap-2 bg-slate-50/95 px-4 py-1.5 backdrop-blur lg:static lg:mx-0 lg:my-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
       <MonthNavigator year={year} month={month} />
       {children && <div className="flex shrink-0 items-center gap-2">{children}</div>}
     </div>
@@ -183,6 +184,8 @@ function OpenedMonth({ detail, groups, canEdit, actions }: { detail: MonthDetail
     const period = { startYear: detail.year, startMonth: detail.month }
     switch (submission.type) {
       case 'entry':
+        if (editor?.mode === 'edit' && submission.planAmounts)
+          return savePlanAmounts(editor.entry, submission.input, submission.scope, submission.planAmounts, done.onSuccess, submission.planTotal)
         if (editor?.mode === 'edit' && submission.scope === 'following') return saveFollowing(editor.entry, submission.input, done.onSuccess, submission.planTotal)
         if (editor?.mode === 'edit' && submission.planTotal) return saveWithPlanTotal(editor.entry, submission.input, submission.planTotal, done.onSuccess)
         if (editor?.mode === 'edit') return actions.updateEntry.mutate({ entryId: editor.entry.id, input: submission.input }, done)
@@ -226,6 +229,32 @@ function OpenedMonth({ detail, groups, canEdit, actions }: { detail: MonthDetail
       if (entry.recurrenceId) await templates.updateRecurrence.mutateAsync({ id: entry.recurrenceId, data: { ...common, amount: input.amount, ...from } })
       else if (entry.installmentPlanId)
         await templates.updatePlan.mutateAsync({ id: entry.installmentPlanId, data: { ...common, installmentAmount: input.amount, totalInstallments, ...from } })
+      onDone()
+    } catch {
+      // O erro aparece no formulário pelo estado da mutation que falhou.
+    }
+  }
+
+  /**
+   * Parcela com "Valores diferentes por parcela": salva este mês e grava no parcelamento o valor de cada parcela (lista vazia
+   * volta a ter um valor só, o desta parcela). As parcelas em aberto dos meses seguintes recebem o seu valor. Os outros dados
+   * (nome, grupo…) só vão para o parcelamento em "este e os próximos".
+   */
+  async function savePlanAmounts(entry: Entry, input: EntryInput, scope: 'this' | 'following', installmentAmounts: number[], onDone: () => void, totalInstallments?: number) {
+    const plan = plans.data?.find((p) => p.id === entry.installmentPlanId)
+    if (!plan) return
+    const following = scope === 'following'
+    // Em "só este mês", começa no mês seguinte para não desfazer o que mudou neste lançamento.
+    const from = following ? { fromYear: detail.year, fromMonth: detail.month } : (({ year, month }) => ({ fromYear: year, fromMonth: month }))(shiftMonth(detail.year, detail.month, 1))
+    const data = following
+      ? { groupId: input.groupId, description: input.description, dueDay: input.dueDay, notes: input.notes, categoryId: input.categoryId }
+      : { groupId: plan.groupId, description: plan.description, dueDay: plan.dueDay, notes: plan.notes, categoryId: plan.categoryId }
+    try {
+      await actions.updateEntry.mutateAsync({ entryId: entry.id, input })
+      await templates.updatePlan.mutateAsync({
+        id: plan.id,
+        data: { ...data, installmentAmount: input.amount, installmentAmounts, totalInstallments, applyToPendingEntries: true, ...from },
+      })
       onDone()
     } catch {
       // O erro aparece no formulário pelo estado da mutation que falhou.
@@ -508,6 +537,7 @@ function OpenedMonth({ detail, groups, canEdit, actions }: { detail: MonthDetail
           categories={categories}
           onCreateCategory={(name) => categoryActions.create.mutateAsync(name)}
           followingCopies={followingCopies.data}
+          plan={editor?.mode === 'edit' && editor.entry.installmentPlanId ? plans.data?.find((p) => p.id === editor.entry.installmentPlanId) : undefined}
           monthItems={items}
           onOpenExisting={(existing) => {
             saving.forEach((m) => m.reset())

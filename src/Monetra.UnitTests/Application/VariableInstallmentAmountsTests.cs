@@ -188,4 +188,30 @@ public class VariableInstallmentAmountsTests
         Assert.Equal([500m, 310m, 250m], (await s.Db.InstallmentPlans.SingleAsync()).InstallmentAmounts!);
         Assert.Equal([500m, 310m, 250m], await AmountsByMonthAsync(s.Db));
     }
+
+    [Fact(DisplayName = "Avulso que vira parcelamento pode ter valores diferentes por parcela")]
+    public async Task ConvertEntry_WithAmounts()
+    {
+        var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var workspace = new Workspace("Casa", Owner);
+        db.Workspaces.Add(workspace);
+        await db.SaveChangesAsync();
+        var group = await db.Groups.FirstAsync(g => g.WorkspaceId == workspace.Id && g.Name == "Lançamentos variáveis");
+        var months = new[] { (2026, 11), (2026, 12), (2027, 1) }.Select(m => new Month(workspace.Id, m.Item1, m.Item2)).ToList();
+        var entry = months[0].AddEntry(group, "Financiamento", 400m, 10, null, Owner);
+        db.Months.AddRange(months);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        // Este é a parcela 2 de 4: a 1 já passou; 2, 3 e 4 caem em novembro, dezembro e janeiro.
+        var result = await EntryHandler(db).Handle(new UpdateEntryCommand
+        {
+            WorkspaceId = workspace.Id, EntryId = entry.Id, GroupId = group.Id, Description = "Financiamento", Amount = 400m, DueDay = 10,
+            CurrentInstallment = 2, TotalInstallments = 4, InstallmentAmounts = [400m, 380m, 360m, 340m]
+        }, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal([400m, 380m, 360m, 340m], (await db.InstallmentPlans.SingleAsync()).InstallmentAmounts!);
+        Assert.Equal([380m, 360m, 340m], await AmountsByMonthAsync(db));
+    }
 }

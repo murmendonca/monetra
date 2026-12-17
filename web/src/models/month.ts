@@ -130,6 +130,8 @@ export interface EntryInput {
   /** Só ao editar um lançamento avulso: vira a parcela atual de um parcelamento novo. */
   currentInstallment?: number | null
   totalInstallments?: number | null
+  /** Com totalInstallments: valor de cada parcela, da 1 até o total (parcelas com valores diferentes). */
+  installmentAmounts?: number[]
   /** Só ao editar um lançamento avulso: o novo valor vale também para as cópias dos meses seguintes. */
   applyAmountToFollowing?: boolean
   /** Só ao editar um lançamento avulso: vira um fixo a partir deste mês. */

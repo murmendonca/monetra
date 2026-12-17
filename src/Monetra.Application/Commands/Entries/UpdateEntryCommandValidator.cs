@@ -13,6 +13,10 @@ public class UpdateEntryCommandValidator : AbstractValidator<UpdateEntryCommand>
             .Must(c => c.CurrentInstallment.HasValue == c.TotalInstallments.HasValue)
             .WithMessage("Informe a parcela atual e o total de parcelas.");
 
+        RuleFor(c => c.InstallmentAmounts)
+            .Null().When(c => !c.TotalInstallments.HasValue)
+            .WithMessage("Valores por parcela só valem ao transformar em parcelamento.");
+
         RuleFor(c => c)
             .Must(c => !(c.MakeRecurring && c.TotalInstallments.HasValue))
             .WithMessage("Escolha fixo ou parcelado, não os dois.");
@@ -30,6 +34,11 @@ public class UpdateEntryCommandValidator : AbstractValidator<UpdateEntryCommand>
             RuleFor(c => c.CurrentInstallment!.Value)
                 .GreaterThanOrEqualTo(1).WithMessage("A parcela atual deve ser 1 ou mais.")
                 .LessThanOrEqualTo(c => c.TotalInstallments!.Value).WithMessage("A parcela atual não pode passar do total de parcelas.");
+
+            RuleFor(c => c.InstallmentAmounts)
+                .Must((c, amounts) => amounts!.Count == c.TotalInstallments!.Value)
+                .When(c => c.InstallmentAmounts is { Count: > 0 })
+                .WithMessage("Informe o valor de cada parcela.");
         });
     }
 }

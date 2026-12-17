@@ -4,9 +4,9 @@ import { formatAmountInput, formatCurrency, monthLabel, maskAmount, onlyDigits, 
 import type { Category, Entry, EntryInput, EntryKind, FollowingCopy, Group, NewPurchaseInput } from '@/models/month'
 import { findSimilar, visibleMatches, type Match, type MonthItem } from '@/lib/duplicates'
 import { DuplicateWarning, type DuplicateAction } from './DuplicateWarning'
-import type { TemplateData } from '@/models/templates'
+import type { InstallmentPlan, TemplateData } from '@/models/templates'
 import { InstallmentAmountsField } from '@/components/templates/InstallmentAmountsField'
-import { parseAmounts, resizeAmounts } from '@/lib/installmentAmounts'
+import { amountsToInputs, parseAmounts, resizeAmounts } from '@/lib/installmentAmounts'
 
 type Kind = 'expense' | 'income' | 'card'
 type Repeat = 'once' | 'monthly' | 'installments'
@@ -15,7 +15,8 @@ type Repeat = 'once' | 'monthly' | 'installments'
 export type EntrySubmission =
   /** scope "following": também atualiza o fixo/parcelamento e os meses seguintes ainda não pagos. */
   /** planTotal: num parcelamento, o novo total de parcelas (só quando mudou). */
-  | { type: 'entry'; input: EntryInput; paid: boolean; scope: 'this' | 'following'; planTotal?: number }
+  /** planAmounts: parcela de parcelamento com "Valores diferentes por parcela": o valor de cada parcela (vazio = volta a ter um valor só). */
+  | { type: 'entry'; input: EntryInput; paid: boolean; scope: 'this' | 'following'; planTotal?: number; planAmounts?: number[] }
   /** months: quantos meses lançar (nulo = sem fim). */
   | { type: 'recurrence'; input: TemplateData & { months: number | null } }
   | { type: 'plan'; input: Omit<TemplateData, 'amount'> & { installmentAmount: number; installmentAmounts?: number[]; totalInstallments: number } }
@@ -41,6 +42,8 @@ interface EntryFormProps {
   onSubmit: (submission: EntrySubmission, keepOpen: boolean) => void
   /** Resumo da série (fixo/parcelamento) mostrado no topo da edição. */
   series?: ReactNode
+  /** Parcelamento do lançamento em edição (quando é uma parcela), para editar o valor de cada parcela. */
+  plan?: InstallmentPlan
   /** Lançamento avulso em edição: as cópias dele nos meses seguintes (para perguntar se o novo valor vale para elas). */
   followingCopies?: FollowingCopy[]
   /** O que já existe no mês (lançamentos e compras das faturas), para avisar de possível repetição. */
@@ -72,6 +75,13 @@ function planTotalHint(year: number, month: number, current: number, oldTotal: n
   return oldTotal - newTotal === 1
     ? `A parcela ${oldTotal} (${label(oldTotal)}) sai. A última passa a ser em ${label(newTotal)}.`
     : `As parcelas ${newTotal + 1} a ${oldTotal} saem (${label(newTotal + 1)} a ${label(oldTotal)}). A última passa a ser em ${label(newTotal)}.`
+}
+
+/** Valores do parcelamento para os campos, com o desta parcela vindo do lançamento (pode ter sido mudado só neste mês). */
+function planAmountInputs(plan: InstallmentPlan, number: number, current: string) {
+  const values = plan.installmentAmounts ? amountsToInputs(plan.installmentAmounts) : Array.from({ length: plan.totalInstallments }, () => formatAmountInput(plan.installmentAmount))
+  if (current) values[number - 1] = current
+  return values
 }
 
 /** Tira o "parcela 6/10" da observação quando o lançamento vira parcelamento (o número passa a aparecer sozinho). */
@@ -205,6 +215,7 @@ export function EntryForm({
   categories: baseCategories,
   onCreateCategory,
   series,
+  plan,
   followingCopies,
   monthItems,
   onOpenExisting,
@@ -229,8 +240,8 @@ export function EntryForm({
   const notedInstallment = entry?.notes?.match(notedInstallmentPattern)
   const [parcels, setParcels] = useState(notedInstallment?.[2] ?? '2')
   const [currentParcel, setCurrentParcel] = useState(notedInstallment?.[1] ?? '1')
-  // Parcelado novo com "Valores diferentes por parcela": um valor por parcela.
-  const [variable, setVariable] = useState(false)
+  // "Valores diferentes por parcela": um valor por parcela. Nulo = ainda não mexeu (numa parcela, segue o parcelamento).
+  const [variableChoice, setVariable] = useState<boolean | null>(null)
   const [amountValues, setAmountValues] = useState<string[]>([])
   // Parcela de um parcelamento: o total pode mudar (aumentar lança as que faltam, diminuir tira as do fim).
   const [planTotalText, setPlanTotalText] = useState(entry?.installmentTotal?.toString() ?? '')
@@ -252,10 +263,28 @@ export function EntryForm({
   const installmentNumber = linked === 'parcelamento' ? entry?.installmentNumber : null
   const planTotal = Number(planTotalText) || 0
   const planTotalChanged = installmentNumber != null && entry?.installmentTotal != null && planTotal !== entry.installmentTotal
+  const parcelCount = Math.max(2, Math.min(480, Number(parcels) || 2))
+  const currentNumber = Math.max(1, Number(currentParcel) || 1)
+  // Parcela de um parcelamento (fora do cartão) com o parcelamento já carregado: dá para editar o valor de cada parcela.
+  const planParcel = installmentNumber != null && plan !== undefined && plan.cardId === null ? installmentNumber : null
+  const planWasVariable = !!plan?.installmentAmounts
+  const variable = variableChoice ?? (planParcel !== null && planWasVariable)
+  const offersVariable = kind !== 'card' && ((!editing && repeat === 'installments') || converting || planParcel !== null)
+  const variableOn = offersVariable && variable
+  // Lista mostrada: da parcela atual (ou da 1, num parcelado novo) até o total.
+  const amountsTotal = planParcel !== null ? (planTotal >= planParcel && planTotal <= 480 ? planTotal : (entry?.installmentTotal ?? planParcel)) : parcelCount
+  const firstShown = planParcel ?? (converting ? Math.min(currentNumber, parcelCount) : 1)
+  const shownAmounts = resizeAmounts(amountValues.length ? amountValues : planParcel !== null ? planAmountInputs(plan!, planParcel, amount) : [], amountsTotal, amount)
+  const variableAmounts = variableOn ? parseAmounts(shownAmounts) : null
+  // Com valores diferentes, o valor "do lançamento" é o da parcela dele (num parcelado novo, a primeira).
+  const parsedAmount = variableOn ? (variableAmounts?.[firstShown - 1] ?? null) : parseCurrency(amount)
+  /** Parcela com valores diferentes (ou que deixou de ter): os valores vão para o parcelamento. */
+  const sendsPlanAmounts = planParcel !== null && (variableOn || planWasVariable)
   const copies = convertible && repeat === 'once' ? (followingCopies ?? []) : []
   const asksCopies = amountChanged && copies.length > 0
   /** Mudou o valor de um fixo/parcelamento ou de um avulso que se repete: precisa dizer até onde vale. */
-  const needsScope = (linked !== null && amountChanged) || asksCopies
+  // Com valores diferentes por parcela, cada valor já diz onde vale: não precisa perguntar.
+  const needsScope = (linked !== null && amountChanged && !variableOn) || asksCopies
   const shownScope = scope ?? (needsScope ? null : 'this')
   const [localError, setLocalError] = useState<string | null>(null)
   // Possível repetição: o que confirmou ser outro (chave dos parecidos), e o avulso que a compra no cartão substitui.
@@ -265,13 +294,6 @@ export function EntryForm({
 
   // Ao trocar de tipo, o grupo escolhido pode não valer mais: cai no primeiro do tipo.
   const effectiveGroupId = kindGroups.some((g) => g.id === groupId) ? groupId : (kindGroups[0]?.id ?? 0)
-  const parcelCount = Math.max(2, Math.min(480, Number(parcels) || 2))
-  const variableOn = !editing && kind !== 'card' && repeat === 'installments' && variable
-  const shownAmounts = resizeAmounts(amountValues, parcelCount, amount)
-  const variableAmounts = variableOn ? parseAmounts(shownAmounts) : null
-  // Com valores diferentes, o valor "do lançamento" é o da primeira parcela.
-  const parsedAmount = variableOn ? (variableAmounts?.[0] ?? null) : parseCurrency(amount)
-  const currentNumber = Math.max(1, Number(currentParcel) || 1)
   const monthCount = Math.max(1, Math.min(480, Number(monthsText) || 1))
   const isCard = kind === 'card'
   const allowsPaid = !editing && !isCard && repeat === 'once'
@@ -319,7 +341,8 @@ export function EntryForm({
       if (currentNumber === parcelCount) return `Este lançamento vira a última parcela (${parcelCount}/${parcelCount}). Nada é lançado nos meses seguintes.`
       const next = shiftMonth(year, month, 1)
       const last = shiftMonth(year, month, parcelCount - currentNumber)
-      return `Este lançamento vira a parcela ${currentNumber}/${parcelCount}. As parcelas ${currentNumber + 1} a ${parcelCount}, de ${value}, entram de ${shortMonths[next.month - 1]}/${String(next.year).slice(2)} a ${shortMonths[last.month - 1]}/${String(last.year).slice(2)}; os meses anteriores não mudam.`
+      const each = variableOn ? 'com os valores da lista' : `de ${value}`
+      return `Este lançamento vira a parcela ${currentNumber}/${parcelCount}. As parcelas ${currentNumber + 1} a ${parcelCount}, ${each}, entram de ${shortMonths[next.month - 1]}/${String(next.year).slice(2)} a ${shortMonths[last.month - 1]}/${String(last.year).slice(2)}; os meses anteriores não mudam.`
     }
     if (repeat === 'installments') {
       const last = shiftMonth(year, month, parcelCount - 1)
@@ -391,7 +414,14 @@ export function EntryForm({
       return onSubmit(
         {
           type: 'entry',
-          input: { ...common, notes: cleanNotes || null, amount: parsedAmount, currentInstallment: currentNumber, totalInstallments: parcelCount },
+          input: {
+            ...common,
+            notes: cleanNotes || null,
+            amount: parsedAmount,
+            currentInstallment: currentNumber,
+            totalInstallments: parcelCount,
+            installmentAmounts: variableAmounts ?? undefined,
+          },
           paid,
           scope: 'this',
         },
@@ -411,6 +441,7 @@ export function EntryForm({
         paid,
         scope: linked ? (scope ?? 'this') : 'this',
         planTotal: planTotalChanged ? planTotal : undefined,
+        planAmounts: sendsPlanAmounts ? (variableAmounts ?? []) : undefined,
       },
       keepOpen,
     )
@@ -467,6 +498,186 @@ export function EntryForm({
             ['card', 'Compra no cartão'],
           ]}
         />
+      )}
+
+      {/* Repetição vem antes do valor: em "Parcelado" com valores diferentes, o valor vira a lista das parcelas. */}
+      {convertible && (
+        <div className="min-w-0">
+          <span className="mb-1 block text-sm font-medium text-slate-700">Repetição</span>
+          <Segmented
+            label="Repetição"
+            value={repeat}
+            onChange={setRepeat}
+            options={[
+              ['once', 'Só este mês'],
+              ['monthly', 'Fixo'],
+              ['installments', 'Parcelado'],
+            ]}
+          />
+        </div>
+      )}
+      {!editing && (
+        <div className="min-w-0">
+          <span className="mb-1 block text-sm font-medium text-slate-700">Repetição</span>
+          <Segmented
+            label="Repetição"
+            value={repeat}
+            onChange={setRepeat}
+            options={
+              isCard
+                ? [
+                    ['once', 'À vista'],
+                    ['installments', 'Parcelado'],
+                  ]
+                : [
+                    ['once', 'Só este mês'],
+                    ['monthly', 'Fixo'],
+                    ['installments', 'Parcelado'],
+                  ]
+            }
+          />
+        </div>
+      )}
+
+
+      {(makingFixed || (!editing && repeat === 'monthly' && !isCard)) && (
+        <div className="space-y-2">
+          <span className="block text-sm font-medium text-slate-700">Até quando</span>
+          <Segmented
+            label="Até quando"
+            value={limited ? 'limited' : 'forever'}
+            onChange={(v) => setLimited(v === 'limited')}
+            options={[
+              ['forever', 'Até eu encerrar'],
+              ['limited', 'Por alguns meses'],
+            ]}
+          />
+          {limited && (
+            <div className="flex items-center gap-2">
+              <label htmlFor={`${formId}-months`} className="text-sm text-slate-700">
+                Repetir por
+              </label>
+              <input
+                id={`${formId}-months`}
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                value={monthsText}
+                onChange={(e) => setMonthsText(onlyDigits(e.target.value))}
+                className={inputClass.replace('w-full', 'w-20')}
+              />
+              <span className="text-sm text-slate-700">{monthCount === 1 ? 'mês' : 'meses'}</span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {!editing && repeat === 'installments' && (
+        <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-end gap-3">
+          <div>
+            <label htmlFor={`${formId}-parcels`} className="mb-1 block text-sm font-medium text-slate-700">
+              Parcelas
+            </label>
+            <input
+              id={`${formId}-parcels`}
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              value={parcels}
+              onChange={(e) => setParcels(onlyDigits(e.target.value))}
+              className={inputClass}
+            />
+          </div>
+          <p className="pb-2 text-xs text-slate-500">
+            {isCard ? 'As próximas parcelas entram nas faturas dos meses seguintes.' : 'As próximas parcelas entram nos meses seguintes.'}
+          </p>
+        </div>
+      )}
+
+
+      {converting && (
+        <div className="flex items-end gap-2">
+          <div className="w-24">
+            <label htmlFor={`${formId}-current-parcel`} className="mb-1 block text-sm font-medium text-slate-700">
+              Parcela
+            </label>
+            <input
+              id={`${formId}-current-parcel`}
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              value={currentParcel}
+              onChange={(e) => setCurrentParcel(onlyDigits(e.target.value))}
+              className={inputClass}
+            />
+          </div>
+          <span className="pb-3 text-sm text-slate-500">de</span>
+          <div className="w-24">
+            <label htmlFor={`${formId}-total-parcels`} className="mb-1 block text-sm font-medium text-slate-700">
+              Total
+            </label>
+            <input
+              id={`${formId}-total-parcels`}
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              value={parcels}
+              onChange={(e) => setParcels(onlyDigits(e.target.value))}
+              className={inputClass}
+            />
+          </div>
+        </div>
+      )}
+
+      {installmentNumber != null && entry?.installmentTotal != null && (
+        <div className="space-y-2">
+          <div className="flex items-end gap-2">
+            <div className="w-24">
+              <span className="mb-1 block text-sm font-medium text-slate-700">Parcela</span>
+              <p className="flex min-h-11 items-center rounded-lg bg-slate-100 px-3 text-base text-slate-700 tabular-nums">{installmentNumber}</p>
+            </div>
+            <span className="pb-3 text-sm text-slate-500">de</span>
+            <div className="w-24">
+              <label htmlFor={`${formId}-plan-total`} className="mb-1 block text-sm font-medium text-slate-700">
+                Total
+              </label>
+              <input
+                id={`${formId}-plan-total`}
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                value={planTotalText}
+                onChange={(e) => setPlanTotalText(onlyDigits(e.target.value))}
+                className={inputClass}
+              />
+            </div>
+          </div>
+          {planTotalChanged && planTotal >= installmentNumber && planTotal <= 480 && (
+            <p className="rounded-lg bg-slate-50 px-3 py-2.5 text-sm text-slate-600">{planTotalHint(year, month, installmentNumber, entry.installmentTotal, planTotal)}</p>
+          )}
+        </div>
+      )}
+
+      {offersVariable && (
+        <InstallmentAmountsField
+          enabled={variable}
+          onToggle={(on) => {
+            setVariable(on)
+            if (on) setAmountValues(shownAmounts)
+            else if (shownAmounts[firstShown - 1]) setAmount(shownAmounts[firstShown - 1])
+          }}
+          values={shownAmounts}
+          onChange={setAmountValues}
+          firstNumber={firstShown}
+          firstYear={year}
+          firstMonth={month}
+        />
+      )}
+
+      {planParcel !== null && planWasVariable && !variableOn && parsedAmount !== null && (
+        <p className="rounded-lg bg-slate-50 px-3 py-2.5 text-sm text-slate-600">
+          Ao salvar, as parcelas voltam a ter um valor só: as próximas passam a ser de {formatCurrency(parsedAmount)}.
+        </p>
       )}
 
       {/* Com valores diferentes por parcela, os valores ficam na lista das parcelas. */}
@@ -598,193 +809,21 @@ export function EntryForm({
         </Chips>
       )}
 
-      <div className="grid gap-3">
-        {!isCard && (
-          <div className="max-w-32">
-            <label htmlFor={`${formId}-due`} className="mb-1 block text-sm font-medium text-slate-700">
-              {kind === 'income' ? 'Entra dia' : 'Vence dia'}
-            </label>
-            <input
-              id={`${formId}-due`}
-              type="text"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              value={dueDay}
-              onChange={(e) => setDueDay(onlyDigits(e.target.value))}
-              placeholder="—"
-              className={inputClass}
-            />
-          </div>
-        )}
-        {convertible && (
-          <div className="min-w-0">
-            <span className="mb-1 block text-sm font-medium text-slate-700">Repetição</span>
-            <Segmented
-              label="Repetição"
-              value={repeat}
-              onChange={setRepeat}
-              options={[
-                ['once', 'Só este mês'],
-                ['monthly', 'Fixo'],
-                ['installments', 'Parcelado'],
-              ]}
-            />
-          </div>
-        )}
-        {!editing && (
-          <div className="min-w-0">
-            <span className="mb-1 block text-sm font-medium text-slate-700">Repetição</span>
-            <Segmented
-              label="Repetição"
-              value={repeat}
-              onChange={setRepeat}
-              options={
-                isCard
-                  ? [
-                      ['once', 'À vista'],
-                      ['installments', 'Parcelado'],
-                    ]
-                  : [
-                      ['once', 'Só este mês'],
-                      ['monthly', 'Fixo'],
-                      ['installments', 'Parcelado'],
-                    ]
-              }
-            />
-          </div>
-        )}
-      </div>
-
-      {(makingFixed || (!editing && repeat === 'monthly' && !isCard)) && (
-        <div className="space-y-2">
-          <span className="block text-sm font-medium text-slate-700">Até quando</span>
-          <Segmented
-            label="Até quando"
-            value={limited ? 'limited' : 'forever'}
-            onChange={(v) => setLimited(v === 'limited')}
-            options={[
-              ['forever', 'Até eu encerrar'],
-              ['limited', 'Por alguns meses'],
-            ]}
+      {!isCard && (
+        <div className="max-w-32">
+          <label htmlFor={`${formId}-due`} className="mb-1 block text-sm font-medium text-slate-700">
+            {kind === 'income' ? 'Entra dia' : 'Vence dia'}
+          </label>
+          <input
+            id={`${formId}-due`}
+            type="text"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            value={dueDay}
+            onChange={(e) => setDueDay(onlyDigits(e.target.value))}
+            placeholder="—"
+            className={inputClass}
           />
-          {limited && (
-            <div className="flex items-center gap-2">
-              <label htmlFor={`${formId}-months`} className="text-sm text-slate-700">
-                Repetir por
-              </label>
-              <input
-                id={`${formId}-months`}
-                type="text"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                value={monthsText}
-                onChange={(e) => setMonthsText(onlyDigits(e.target.value))}
-                className={inputClass.replace('w-full', 'w-20')}
-              />
-              <span className="text-sm text-slate-700">{monthCount === 1 ? 'mês' : 'meses'}</span>
-            </div>
-          )}
-        </div>
-      )}
-
-      {!editing && repeat === 'installments' && (
-        <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-end gap-3">
-          <div>
-            <label htmlFor={`${formId}-parcels`} className="mb-1 block text-sm font-medium text-slate-700">
-              Parcelas
-            </label>
-            <input
-              id={`${formId}-parcels`}
-              type="text"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              value={parcels}
-              onChange={(e) => setParcels(onlyDigits(e.target.value))}
-              className={inputClass}
-            />
-          </div>
-          <p className="pb-2 text-xs text-slate-500">
-            {isCard ? 'As próximas parcelas entram nas faturas dos meses seguintes.' : 'As próximas parcelas entram nos meses seguintes.'}
-          </p>
-        </div>
-      )}
-
-      {!editing && repeat === 'installments' && !isCard && (
-        <InstallmentAmountsField
-          enabled={variable}
-          onToggle={(on) => {
-            setVariable(on)
-            if (on) setAmountValues(resizeAmounts(amountValues.length ? amountValues : [amount], parcelCount, amount))
-            else if (shownAmounts[0]) setAmount(shownAmounts[0])
-          }}
-          values={shownAmounts}
-          onChange={setAmountValues}
-          firstNumber={1}
-          firstYear={year}
-          firstMonth={month}
-        />
-      )}
-
-      {converting && (
-        <div className="flex items-end gap-2">
-          <div className="w-24">
-            <label htmlFor={`${formId}-current-parcel`} className="mb-1 block text-sm font-medium text-slate-700">
-              Parcela
-            </label>
-            <input
-              id={`${formId}-current-parcel`}
-              type="text"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              value={currentParcel}
-              onChange={(e) => setCurrentParcel(onlyDigits(e.target.value))}
-              className={inputClass}
-            />
-          </div>
-          <span className="pb-3 text-sm text-slate-500">de</span>
-          <div className="w-24">
-            <label htmlFor={`${formId}-total-parcels`} className="mb-1 block text-sm font-medium text-slate-700">
-              Total
-            </label>
-            <input
-              id={`${formId}-total-parcels`}
-              type="text"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              value={parcels}
-              onChange={(e) => setParcels(onlyDigits(e.target.value))}
-              className={inputClass}
-            />
-          </div>
-        </div>
-      )}
-
-      {installmentNumber != null && entry?.installmentTotal != null && (
-        <div className="space-y-2">
-          <div className="flex items-end gap-2">
-            <div className="w-24">
-              <span className="mb-1 block text-sm font-medium text-slate-700">Parcela</span>
-              <p className="flex min-h-11 items-center rounded-lg bg-slate-100 px-3 text-base text-slate-700 tabular-nums">{installmentNumber}</p>
-            </div>
-            <span className="pb-3 text-sm text-slate-500">de</span>
-            <div className="w-24">
-              <label htmlFor={`${formId}-plan-total`} className="mb-1 block text-sm font-medium text-slate-700">
-                Total
-              </label>
-              <input
-                id={`${formId}-plan-total`}
-                type="text"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                value={planTotalText}
-                onChange={(e) => setPlanTotalText(onlyDigits(e.target.value))}
-                className={inputClass}
-              />
-            </div>
-          </div>
-          {planTotalChanged && planTotal >= installmentNumber && planTotal <= 480 && (
-            <p className="rounded-lg bg-slate-50 px-3 py-2.5 text-sm text-slate-600">{planTotalHint(year, month, installmentNumber, entry.installmentTotal, planTotal)}</p>
-          )}
         </div>
       )}
 
@@ -807,7 +846,9 @@ export function EntryForm({
           }}
           hint={
             shownScope === 'this'
-              ? planTotalChanged
+              ? variableOn
+                ? `Os valores das parcelas valem para o parcelamento. O resto muda só ${monthLabel(year, month).toLowerCase()}.`
+                : planTotalChanged
                 ? `Muda só ${monthLabel(year, month).toLowerCase()}, além do total de parcelas. Nos outros meses, só entram ou saem as parcelas do novo total.`
                 : `Muda só ${monthLabel(year, month).toLowerCase()}. Os outros meses continuam como estão.`
               : shownScope === 'following'

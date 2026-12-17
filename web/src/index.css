@@ -41,6 +41,15 @@ body {
   overflow-x: clip;
 }
 
+/* Campo com sugestões (datalist): sem a seta de select; as sugestões aparecem enquanto digita. */
+/* Regras separadas: um seletor que o navegador não conhece derrubaria a outra junto. */
+input[list]::-webkit-calendar-picker-indicator {
+  display: none !important;
+}
+input[list]::-webkit-list-button {
+  display: none !important;
+}
+
 /* Superfícies do navegador no tom da marca. */
 ::selection {
   background-color: var(--color-brand-100);

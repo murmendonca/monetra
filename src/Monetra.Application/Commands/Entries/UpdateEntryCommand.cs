@@ -30,6 +30,12 @@ public class UpdateEntryCommand : BaseCommand<EntryResponse>
     public int? TotalInstallments { get; set; }
 
     /// <summary>
+    /// Com <see cref="TotalInstallments"/>: valor de cada parcela, da 1 até o total (parcelas com valores diferentes).
+    /// Nulo ou vazio = todas valem <see cref="Amount"/>. O valor deste lançamento passa a ser o da parcela atual.
+    /// </summary>
+    public List<decimal>? InstallmentAmounts { get; set; }
+
+    /// <summary>
     /// Só para lançamento avulso: transforma em fixo a partir deste mês. As cópias avulsas dos meses abertos seguintes
     /// (mesmo grupo e descrição) passam a fazer parte do fixo; nos outros meses abertos o fixo é lançado.
     /// </summary>

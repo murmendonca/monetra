@@ -54,7 +54,11 @@ public partial class UpdateEntryCommandHandler(
         // As cópias são achadas pelo nome e grupo de antes da edição (a edição pode renomear o lançamento).
         var (previousGroupId, previousDescription, previousCategoryId, previousDueDay) = (entry.GroupId, entry.Description, entry.CategoryId, entry.DueDay);
 
-        entry.Update(group, command.Description, command.Amount, command.DueDay, command.Notes, currentUser.UserId);
+        // Virando parcelamento de valores diferentes: este lançamento fica com o valor da parcela atual.
+        var amount = command is { CurrentInstallment: int at, InstallmentAmounts: { Count: > 0 } list } && at <= list.Count
+            ? list[at - 1]
+            : command.Amount;
+        entry.Update(group, command.Description, amount, command.DueDay, command.Notes, currentUser.UserId);
         entry.SetCategory(category, currentUser.UserId);
 
         // Parcelamento de valores diferentes: o valor desta parcela fica guardado no parcelamento (vale para os totais e,
@@ -79,7 +83,7 @@ public partial class UpdateEntryCommandHandler(
             await ApplyAmountToFollowingAsync(entry, previousGroupId, previousDescription, command.Amount, ct);
 
         if (command is { CurrentInstallment: int current, TotalInstallments: int total })
-            await ConvertToInstallmentsAsync(entry, previousDescription, current, total, category, ct);
+            await ConvertToInstallmentsAsync(entry, previousDescription, current, total, command.InstallmentAmounts, category, ct);
         else if (command.MakeRecurring)
             await ConvertToRecurrenceAsync(entry, previousGroupId, previousDescription, command.RecurringMonths, category, ct);
 
@@ -226,11 +230,12 @@ public partial class UpdateEntryCommandHandler(
     /// e o valor do parcelamento (se ainda não foi pago); nos outros, a parcela é lançada. O grupo das cópias já
     /// acompanhou a troca de grupo antes desta conversão.
     /// </summary>
-    private async Task ConvertToInstallmentsAsync(Entry entry, string previousDescription, int current, int total, Category? category,
-        CancellationToken ct)
+    private async Task ConvertToInstallmentsAsync(Entry entry, string previousDescription, int current, int total,
+        IReadOnlyList<decimal>? amounts, Category? category, CancellationToken ct)
     {
         var userId = currentUser.UserId;
         var plan = entry.ConvertToInstallments(current, total, userId);
+        plan.SetAmounts(amounts);
         plan.SetCategory(category);
         await planRepository.AddAsync(plan, ct);
 
@@ -251,7 +256,7 @@ public partial class UpdateEntryCommandHandler(
                 var notes = existing.Notes is { } noted && NotedInstallment().IsMatch(noted)
                     ? NotedInstallment().Replace(noted, "").Trim(' ', ';', ',', '-', '·')
                     : existing.Notes;
-                existing.Update(entry.Group!, entry.Description, existing.IsPaid ? existing.Amount : plan.InstallmentAmount,
+                existing.Update(entry.Group!, entry.Description, existing.IsPaid ? existing.Amount : plan.AmountFor(number),
                     existing.DueDay, string.IsNullOrEmpty(notes) ? null : notes, userId);
                 existing.LinkToInstallment(plan, number, userId);
             }
