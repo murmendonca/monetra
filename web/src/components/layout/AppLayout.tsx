@@ -169,7 +169,8 @@ export function AppLayout() {
       <ToastProvider>
         <div className="min-h-full">
           <Sidebar />
-          <div className="lg:pl-60">
+          {/* overflow-x-clip: o fundo da barra do mês passa das bordas da coluna; sem isso a página ficaria mais larga que a tela. */}
+          <div className="overflow-x-clip lg:pl-60">
             <MobileHeader />
             <main className="[view-transition-name:page] mx-auto max-w-6xl px-4 pt-5 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] sm:pt-6 lg:px-8 lg:pb-10">
               <Outlet />

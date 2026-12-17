@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react'
-import { useCountUp } from '@/hooks/useCountUp'
 import { formatCurrency } from '@/lib/format'
 import type { MonthSummary } from '@/models/month'
 
@@ -34,7 +33,6 @@ function EdgeBar({ done, overdue = 0, total, label }: Bar) {
 }
 
 function Kpi({ label, value, tone = 'plain', badge, bar, children }: { label: string; value: number; tone?: Tone; badge?: ReactNode; bar?: Bar; children?: ReactNode }) {
-  const shown = useCountUp(value)
   return (
     <div
       className={`relative flex min-w-0 flex-col overflow-hidden rounded-xl p-3.5 ring-1 transition-[transform,box-shadow] duration-300 ease-(--ease-out-expo) hover:-translate-y-0.5 hover:shadow-[0_8px_20px_-8px_rgb(15_23_42/0.18)] sm:p-4 ${toneCard[tone]} ${bar ? 'pb-4 sm:pb-5' : ''}`}
@@ -43,11 +41,7 @@ function Kpi({ label, value, tone = 'plain', badge, bar, children }: { label: st
         <span className="min-w-0">{label}</span>
         {badge}
       </dt>
-      <dd className={`mt-1.5 text-lg font-semibold tracking-tight whitespace-nowrap tabular-nums sm:text-2xl ${toneValue[tone]}`}>
-        {/* O leitor de tela lê só o valor final; os números que correm são visuais. */}
-        <span className="sr-only">{formatCurrency(value)}</span>
-        <span aria-hidden="true">{formatCurrency(shown)}</span>
-      </dd>
+      <dd className={`mt-1.5 text-lg font-semibold tracking-tight whitespace-nowrap tabular-nums sm:text-2xl ${toneValue[tone]}`}>{formatCurrency(value)}</dd>
       <dd className="mt-1 space-y-0.5 text-xs text-slate-600 tabular-nums">{children}</dd>
       {bar && <EdgeBar {...bar} />}
     </div>

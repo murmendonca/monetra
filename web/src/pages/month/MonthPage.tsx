@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useToast } from '@/hooks/useToast'
 import { useCards } from '@/hooks/useCards'
@@ -77,10 +77,31 @@ function MonthContent({ year, month }: { year: number; month: number }) {
   )
 }
 
+/** A página já rolou: a barra do mês ganha a linha de baixo para se separar do conteúdo que passa por trás. */
+function useScrolled() {
+  const [scrolled, setScrolled] = useState(() => typeof window !== 'undefined' && window.scrollY > 4)
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 4)
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
+  return scrolled
+}
+
+/**
+ * Barra do mês: troca de mês à esquerda e ações à direita. Acompanha a rolagem (no celular, logo abaixo do cabeçalho do app;
+ * no desktop, no alto da tela), com o fundo indo de ponta a ponta e uma linha embaixo quando há conteúdo passando por trás.
+ */
 function MonthHeader({ year, month, children }: { year: number; month: number; children?: ReactNode }) {
+  const scrolled = useScrolled()
   return (
-    // No celular e no tablet a troca de mês gruda logo abaixo do cabeçalho: dá para mudar de mês no meio da lista.
-    <div className="sticky top-[calc(3.75rem+1px)] z-[9] -mx-4 flex items-center justify-between gap-2 bg-slate-50/95 px-4 py-1.5 backdrop-blur lg:static lg:mx-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
+    <div className="sticky top-[calc(3.75rem+1px)] z-[9] -mx-4 flex items-center justify-between gap-2 px-4 py-2 sm:py-2.5 lg:top-0 lg:-mx-8 lg:px-8 lg:py-3">
+      {/* Fundo e linha passam das bordas da coluna (até a barra lateral, que fica por cima). */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 -right-[100vmax] -left-[100vmax] -z-10 bg-slate-50/85 backdrop-blur-md" />
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none absolute -right-[100vmax] bottom-0 -left-[100vmax] h-px bg-slate-200 transition-opacity duration-200 ${scrolled ? 'opacity-100' : 'opacity-0'}`}
+      />
       <MonthNavigator year={year} month={month} />
       {children && <div className="flex shrink-0 items-center gap-2">{children}</div>}
     </div>
@@ -472,7 +493,7 @@ function OpenedMonth({ detail, groups, canEdit, actions }: { detail: MonthDetail
           onAdd={openCreate}
         />
 
-        <div className="grid gap-5 md:grid-cols-2 xl:sticky xl:top-6 xl:grid-cols-1">
+        <div className="grid gap-5 md:grid-cols-2 xl:sticky xl:top-[5.5rem] xl:grid-cols-1">
           <UpcomingDue entries={entries} readOnly={readOnly} onOpen={openEntry} />
           <MonthNotes monthId={detail.id} notes={detail.notes} readOnly={readOnly} actions={actions} />
         </div>
