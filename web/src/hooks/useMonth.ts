@@ -26,7 +26,7 @@ export function useGroupActions(workspaceId: number) {
   return {
     create: useMutation({ mutationFn: (input: { name: string; kind: EntryKind }) => monthService.createGroup(workspaceId, input), onSuccess }),
     update: useMutation({
-      mutationFn: ({ groupId, input }: { groupId: number; input: { name: string; active: boolean } }) => monthService.updateGroup(workspaceId, groupId, input),
+      mutationFn: ({ groupId, input }: { groupId: number; input: { name: string; active: boolean; kind?: EntryKind } }) => monthService.updateGroup(workspaceId, groupId, input),
       onSuccess,
     }),
     reorder: useMutation({ mutationFn: (groupIds: number[]) => monthService.reorderGroups(workspaceId, groupIds), onSuccess }),

@@ -37,7 +37,8 @@ public class GetDashboardQueryHandler(
         var facts = await entryRepository.ListFactsAsync(query.WorkspaceId, from, to, ct);
         var categoryFacts = await entryRepository.ListCategoryFactsAsync(query.WorkspaceId, from, to, ct);
         var available = await monthRepository.GetRangeAsync(query.WorkspaceId, ct);
+        var savedBefore = await entryRepository.SumSavedReserveAsync(query.WorkspaceId, from, ct);
 
-        return Result.Success(DashboardResponse.Build(from, to, available, facts, categoryFacts));
+        return Result.Success(DashboardResponse.Build(from, to, available, facts, categoryFacts, savedBefore));
     }
 }

@@ -68,12 +68,15 @@ public class InstallmentPlan : Entity<int>, IUserAudited
         CreatedBy = userId;
     }
 
-    /// <summary>Compra parcelada no cartão, começando na fatura do mês informado.</summary>
+    /// <summary>
+    /// Compra parcelada no cartão, começando na fatura do mês informado com a parcela <paramref name="firstInstallmentNumber"/>
+    /// (1 para uma compra nova; 3 para uma que já estava na 3ª parcela).
+    /// </summary>
     public static InstallmentPlan ForCard(Card card, string description, decimal installmentAmount, int totalInstallments,
-        DateOnly firstMonth, Guid userId)
+        DateOnly firstMonth, Guid userId, int firstInstallmentNumber = 1)
     {
         var plan = new InstallmentPlan(card.Group ?? throw new DomainException("Grupo do cartão não carregado."),
-            description, installmentAmount, totalInstallments, firstInstallmentNumber: 1, firstMonth, card.DueDay, notes: null, userId)
+            description, installmentAmount, totalInstallments, firstInstallmentNumber, firstMonth, card.DueDay, notes: null, userId)
         {
             Card = card,
             CardId = card.Id == 0 ? null : card.Id

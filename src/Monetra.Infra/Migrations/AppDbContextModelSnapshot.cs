@@ -525,7 +525,7 @@ namespace Monetra.Infra.Migrations
 
                     b.ToTable("entry_group", "monetra", t =>
                         {
-                            t.HasCheckConstraint("ck_entry_group_kind", "kind in (1, 2)");
+                            t.HasCheckConstraint("ck_entry_group_kind", "kind in (1, 2, 3)");
                         });
                 });
 

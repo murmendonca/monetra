@@ -51,6 +51,19 @@ public class Group : Entity<int>, IUserAudited
 
     public Workspace? Workspace { get; private set; }
 
+    /// <summary>
+    /// Troca entre despesa e reserva (um grupo criado como despesa para guardar dinheiro vira reserva, e vice-versa).
+    /// Entradas não mudam de tipo: o sinal dos lançamentos inverteria.
+    /// </summary>
+    public void ChangeKind(EntryKind kind)
+    {
+        if (kind == Kind)
+            return;
+        if (Kind == EntryKind.Income || kind == EntryKind.Income)
+            throw new DomainException("Só dá para trocar entre despesa e reserva; um grupo de entradas continua de entradas.");
+        Kind = kind;
+    }
+
     public void Update(string name, int sortOrder, bool active)
     {
         Name = ValidateName(name);

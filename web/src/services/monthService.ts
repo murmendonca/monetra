@@ -6,7 +6,8 @@ export const monthService = {
 
   createGroup: (workspaceId: number, input: { name: string; kind: EntryKind }) => api.post<Group>(`/workspaces/${workspaceId}/groups`, input),
 
-  updateGroup: (workspaceId: number, groupId: number, input: { name: string; active: boolean }) => api.put<Group>(`/workspaces/${workspaceId}/groups/${groupId}`, input),
+  updateGroup: (workspaceId: number, groupId: number, input: { name: string; active: boolean; kind?: EntryKind }) =>
+    api.put<Group>(`/workspaces/${workspaceId}/groups/${groupId}`, input),
 
   /** Exclui o grupo; o que estiver nele (lançamentos, fixos, parcelamentos, cartões) vai para moveToGroupId. */
   deleteGroup: (workspaceId: number, groupId: number, moveToGroupId: number | null) =>

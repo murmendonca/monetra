@@ -6,6 +6,7 @@ export interface DashboardMonth {
   expense: number
   balance: number
   paidExpense: number
+  reserve: number
 }
 
 export interface DashboardGroup {
@@ -30,6 +31,13 @@ export interface DashboardTotals {
   averageIncome: number
   averageExpense: number
   monthsWithData: number
+  reserve: number
+}
+
+/** A reserva acumulada: o que já foi guardado até cada mês do período. */
+export interface DashboardReserve {
+  total: number
+  months: { year: number; month: number; saved: number; accumulated: number }[]
 }
 
 export interface DashboardCategory {
@@ -54,6 +62,8 @@ export interface Dashboard {
   groups: DashboardGroup[]
   topExpenses: DashboardTopExpense[]
   categories: DashboardCategory[]
+  /** null quando o espaço não usa reserva. */
+  reserve: DashboardReserve | null
 }
 
 export interface Period {

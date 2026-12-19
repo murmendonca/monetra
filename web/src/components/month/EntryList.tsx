@@ -4,7 +4,7 @@ import { haptic } from '@/lib/motion'
 import { ActionMenu, type MenuAction } from '@/components/ui/ActionMenu'
 import { CheckIcon, PencilIcon, PlusIcon, ReceiptIcon, SearchIcon, HistoryIcon, TrashIcon, MoveIcon } from '@/components/ui/icons'
 import { daysBetween, formatCurrency, formatDayMonth, todayIso } from '@/lib/format'
-import type { Category, Entry, Group } from '@/models/month'
+import type { Category, Entry, EntryKind, Group } from '@/models/month'
 import type { DuplicateOf } from '@/lib/duplicates'
 
 type Filter = 'all' | 'open' | 'overdue' | 'paid'
@@ -107,14 +107,24 @@ const byDue = (a: Entry, b: Entry) => (a.dueDate ?? '9999').localeCompare(b.dueD
 
 type Situation = { label: string; tone: 'paid' | 'overdue' | 'soon' | 'open' }
 
+/** Os verbos de cada tipo: despesa se paga, entrada se recebe, reserva se guarda. */
+const wordsByKind = {
+  Expense: { verb: 'Pagar', done: 'Pago', open: 'a pagar', doing: 'Pagando…', all: 'Pagar todos' },
+  Income: { verb: 'Receber', done: 'Recebido', open: 'a receber', doing: 'Recebendo…', all: 'Receber todos' },
+  Reserve: { verb: 'Guardar', done: 'Guardado', open: 'a guardar', doing: 'Guardando…', all: 'Guardar todos' },
+} as const
+const words = (kind: EntryKind | undefined) => wordsByKind[kind ?? 'Expense']
+
 function situation(entry: Entry, today: string): Situation {
   const income = entry.kind === 'Income'
-  if (entry.status === 'Paid') return { label: income ? 'Recebido' : 'Pago', tone: 'paid' }
+  const w = words(entry.kind)
+  if (entry.status === 'Paid') return { label: w.done, tone: 'paid' }
   if (entry.status === 'Overdue') return { label: 'Atrasado', tone: 'overdue' }
   const days = entry.dueDate ? daysBetween(today, entry.dueDate) : null
-  if (days === 0) return { label: income ? 'Entra hoje' : 'Vence hoje', tone: 'soon' }
-  if (days === 1) return { label: income ? 'Entra amanhã' : 'Vence amanhã', tone: 'soon' }
-  return { label: income ? 'A receber' : 'A pagar', tone: 'open' }
+  const soon = income ? 'Entra' : entry.kind === 'Reserve' ? 'Guardar' : 'Vence'
+  if (days === 0) return { label: `${soon} hoje`, tone: 'soon' }
+  if (days === 1) return { label: `${soon} amanhã`, tone: 'soon' }
+  return { label: w.open.charAt(0).toUpperCase() + w.open.slice(1), tone: 'open' }
 }
 
 /** Situação em texto com um ponto de cor: a cor fica só no ponto (e no texto quando é atraso), sem etiqueta pintada. */
@@ -150,7 +160,7 @@ function context(entry: Entry, groupName: string | null) {
   if (groupName) parts.push(groupName)
   if (entry.cardId) parts.push(entry.purchases.length > 0 ? `${entry.purchases.length} compra(s)` : 'sem compras detalhadas')
   if (entry.undetailedAmount) parts.push(`faltam ${formatCurrency(entry.undetailedAmount)}`)
-  if (entry.paidOn) parts.push(`${entry.kind === 'Income' ? 'recebido' : 'pago'} em ${formatDayMonth(entry.paidOn)}`)
+  if (entry.paidOn) parts.push(`${words(entry.kind).done.toLowerCase()} em ${formatDayMonth(entry.paidOn)}`)
   if (entry.notes) parts.push(entry.notes)
   return parts.join(' · ')
 }
@@ -477,7 +487,7 @@ function SectionBlock({
   const [payingAll, setPayingAll] = useState(false)
   // Só os que estão na tela (respeita filtro e busca) e ainda em aberto.
   const openItems = items.filter((e) => e.status !== 'Paid')
-  const isIncome = group?.kind === 'Income'
+  const w = words(group?.kind)
   const open = sum(all.filter((e) => e.status !== 'Paid'))
   const headingId = `section-${section.key}`
   const danger = section.tone === 'danger'
@@ -500,10 +510,10 @@ function SectionBlock({
                 {' · '}
                 {open === 0 ? (
                   <span className="inline-flex items-center gap-0.5">
-                    <CheckIcon className="size-3.5" /> tudo {isIncome ? 'recebido' : 'pago'}
+                    <CheckIcon className="size-3.5" /> tudo {w.done.toLowerCase()}
                   </span>
                 ) : (
-                  `${formatCurrency(open)} ${isIncome ? 'a receber' : 'a pagar'}`
+                  `${formatCurrency(open)} ${w.open}`
                 )}
               </span>
             )}
@@ -521,7 +531,7 @@ function SectionBlock({
               disabled={payingAll}
               className="min-h-8 rounded-lg bg-white px-2.5 text-xs font-semibold whitespace-nowrap text-brand-800 shadow-xs ring-1 ring-brand-200 transition-colors hover:bg-brand-700 hover:text-white hover:ring-brand-700 disabled:opacity-60 md:justify-self-center"
             >
-              {payingAll ? (isIncome ? 'Recebendo…' : 'Pagando…') : isIncome ? 'Receber todos' : 'Pagar todos'}
+              {payingAll ? w.doing : w.all}
             </button>
           )}
         </div>
@@ -611,6 +621,7 @@ function EntryRow({
 }) {
   const isPaid = entry.status === 'Paid'
   const isIncome = entry.kind === 'Income'
+  const w = words(entry.kind)
   const sit = situation(entry, today)
   const menu: MenuAction[] = [
     ...(entry.cardId !== null
@@ -630,9 +641,11 @@ function EntryRow({
     ? 'text-slate-400'
     : isIncome
       ? 'font-semibold text-emerald-700'
-      : entry.status === 'Overdue'
-        ? 'font-semibold text-red-700'
-        : 'font-semibold text-slate-900'
+      : entry.kind === 'Reserve' && entry.status !== 'Overdue'
+        ? 'font-semibold text-sky-700'
+        : entry.status === 'Overdue'
+          ? 'font-semibold text-red-700'
+          : 'font-semibold text-slate-900'
 
   return (
     <li data-swipe-row data-entry-id={entry.id} className="relative overflow-hidden">
@@ -648,7 +661,7 @@ function EntryRow({
             'Desfazer'
           ) : (
             <>
-              <CheckIcon className="size-4" /> {isIncome ? 'Receber' : 'Pagar'}
+              <CheckIcon className="size-4" /> {w.verb}
             </>
           )}
         </div>
@@ -786,16 +799,15 @@ function useSwipeToPay(enabled: boolean, onTrigger: () => void) {
 /** "Pagar" / "Receber" em texto; depois vira "✓ Pago" e, ao passar o mouse, mostra que um clique desfaz. */
 function PayButton({ entry, busy, onClick }: { entry: Entry; busy: boolean; onClick: () => void }) {
   const isPaid = entry.status === 'Paid'
-  const isIncome = entry.kind === 'Income'
-  const done = isIncome ? 'Recebido' : 'Pago'
-  const verb = isIncome ? 'Receber' : 'Pagar'
+  const w = words(entry.kind)
+  const { done, verb } = w
 
   if (isPaid)
     return (
       <button
         onClick={onClick}
         disabled={busy}
-        aria-label={`Desfazer: marcar ${entry.description} como não ${isIncome ? 'recebido' : 'pago'}`}
+        aria-label={`Desfazer: marcar ${entry.description} como não ${done.toLowerCase()}`}
         className="pressable group inline-flex min-h-9 min-w-[4.75rem] items-center justify-center gap-1 rounded-lg px-2.5 text-sm font-medium text-emerald-700 ring-1 ring-transparent hover:bg-white hover:text-slate-600 hover:ring-slate-300 disabled:opacity-60"
       >
         <span className="inline-flex items-center gap-1 group-hover:hidden">

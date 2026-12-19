@@ -135,6 +135,19 @@ public class CardTests
         Assert.False(MonthTests.NewMonth(2027, 3).ApplyInstallment(plan, User)); // depois da 4ª parcela
     }
 
+    [Fact(DisplayName = "Compra parcelada já em andamento começa na parcela informada e termina no total")]
+    public void CardInstallment_StartsMidway()
+    {
+        var plan = WithId(InstallmentPlan.ForCard(NewCard(), "Notebook", 300m, 10, M(2026, 12), User, firstInstallmentNumber: 8), 9);
+
+        var december = MonthTests.NewMonth(2026, 12);
+        Assert.True(december.ApplyInstallment(plan, User));
+        Assert.Equal(8, Assert.Single(Assert.Single(december.Entries).Purchases).InstallmentNumber);
+
+        Assert.Equal(M(2027, 2), plan.LastMonth);                                // 8, 9 e 10
+        Assert.False(MonthTests.NewMonth(2027, 3).ApplyInstallment(plan, User));
+    }
+
     [Fact(DisplayName = "Copiar do mês anterior não copia faturas")]
     public void Copy_SkipsBills()
     {

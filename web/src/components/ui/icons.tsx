@@ -97,6 +97,15 @@ export const ArrowUpIcon = (p: SVGProps<SVGSVGElement>) => (
   </Icon>
 )
 
+/** Cofrinho: reserva (dinheiro guardado). */
+export const PiggyIcon = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}>
+    <path d="M19 9.5c.8-.3 1.5-1 1.5-2M5 11c0-3.3 3.1-6 7-6s7 2.7 7 6c0 1.6-.7 3-1.9 4.1L17 19h-2.5l-.5-1.6a8 8 0 0 1-4 0L9.5 19H7l-.4-3.2A5.8 5.8 0 0 1 5 13H3.5v-3H5.2" />
+    <path d="M10 5.3 9 3.5h3" />
+    <circle cx="15.5" cy="10" r=".6" fill="currentColor" />
+  </Icon>
+)
+
 export const ArrowDownIcon = (p: SVGProps<SVGSVGElement>) => (
   <Icon {...p}>
     <path d="M12 5v14M6 13l6 6 6-6" />

@@ -21,6 +21,12 @@ public class AddCardPurchaseCommand : BaseCommand<EntryResponse>
     public DateOnly? PurchaseDate { get; set; }
     public int Installments { get; set; } = 1;
 
+    /// <summary>
+    /// Compra parcelada já em andamento: a parcela que cai nesta fatura (ex.: 3 de 10). As anteriores ficam de fora;
+    /// as seguintes entram nas faturas dos meses seguintes.
+    /// </summary>
+    public int CurrentInstallment { get; set; } = 1;
+
     /// <summary>Categoria opcional (nulo = sem categoria).</summary>
     public int? CategoryId { get; set; }
 

@@ -3,13 +3,14 @@ import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Dialog } from '@/components/ui/Dialog'
-import { ArrowDownIcon, ArrowUpIcon, EyeIcon, EyeOffIcon, PencilIcon, TrashIcon } from '@/components/ui/icons'
+import { ArrowDownIcon, ArrowUpIcon, EyeIcon, EyeOffIcon, PencilIcon, PiggyIcon, TrashIcon } from '@/components/ui/icons'
 import { RowButton } from '@/components/ui/RowButton'
 import { useGroupActions, useGroups } from '@/hooks/useMonth'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import type { EntryKind, Group } from '@/models/month'
 
-const kindLabel: Record<EntryKind, string> = { Income: 'entrada', Expense: 'despesa' }
+const kindLabel: Record<EntryKind, string> = { Income: 'entrada', Expense: 'despesa', Reserve: 'reserva · não conta como gasto' }
+const kindPlural: Record<EntryKind, string> = { Income: 'entradas', Expense: 'despesas', Reserve: 'reserva' }
 
 /** Grupos do espaço ativo (Entradas, Contas de casa…): criar, renomear, mudar a ordem, desativar e excluir. */
 export function GroupsCard() {
@@ -89,6 +90,19 @@ export function GroupsCard() {
                     >
                       <span className="max-sm:sr-only">Renomear</span>
                     </RowButton>
+                    {group.kind !== 'Income' && (
+                      <RowButton
+                        icon={PiggyIcon}
+                        aria-label={group.kind === 'Reserve' ? `Transformar ${group.name} em despesa` : `Transformar ${group.name} em reserva`}
+                        title={group.kind === 'Reserve' ? 'Voltar a contar como gasto' : 'Dinheiro guardado: sai das saídas e soma na reserva'}
+                        onClick={() =>
+                          actions.update.mutate({ groupId: group.id, input: { name: group.name, active: group.active, kind: group.kind === 'Reserve' ? 'Expense' : 'Reserve' } })
+                        }
+                        disabled={actions.update.isPending}
+                      >
+                        <span className="max-sm:sr-only">{group.kind === 'Reserve' ? 'Virar despesa' : 'Virar reserva'}</span>
+                      </RowButton>
+                    )}
                     <RowButton
                       icon={group.active ? EyeOffIcon : EyeIcon}
                       className="sm:min-w-27"
@@ -153,7 +167,7 @@ function DeleteGroupDialog({ group, groups, onClose }: { group: Group | null; gr
             variant="danger"
             className="flex-1"
             loading={remove.isPending}
-            disabled={!chosen}
+            disabled={!chosen && group?.kind !== 'Reserve'}
             onClick={() => group && remove.mutate({ groupId: group.id, moveToGroupId: chosen?.id ?? null }, { onSuccess: close })}
           >
             Excluir grupo
@@ -163,10 +177,15 @@ function DeleteGroupDialog({ group, groups, onClose }: { group: Group | null; gr
     >
       {group && (
         <div className="space-y-4">
-          {sameKind.length === 0 ? (
-            <Alert>Este é o único grupo de {kindLabel[group.kind] === 'entrada' ? 'entradas' : 'despesas'}. Crie outro antes de excluí-lo.</Alert>
+          {sameKind.length === 0 && group.kind === 'Reserve' ? (
+            <p className="text-sm text-slate-700">
+              {/* A reserva pode ficar sem grupo; os lançamentos guardados precisam ir para algum lugar, então pede outro grupo de reserva. */}
+              Este é o único grupo de reserva. Se ele tiver lançamentos, transforme-o em despesa ou crie outro grupo de reserva antes; vazio, ele só é excluído.
+            </p>
+          ) : sameKind.length === 0 ? (
+            <Alert>Este é o único grupo de {kindPlural[group.kind]}. Crie outro antes de excluí-lo.</Alert>
           ) : targets.length === 0 ? (
-            <Alert>Os outros grupos de {kindLabel[group.kind] === 'entrada' ? 'entradas' : 'despesas'} estão desativados. Ative um deles para receber o que está aqui.</Alert>
+            <Alert>Os outros grupos de {kindPlural[group.kind]} estão desativados. Ative um deles para receber o que está aqui.</Alert>
           ) : (
             <>
               <p className="text-sm text-slate-700">
@@ -265,6 +284,7 @@ function NewGroupForm() {
           [
             ['Expense', 'Despesa'],
             ['Income', 'Entrada'],
+            ['Reserve', 'Reserva'],
           ] as const
         ).map(([value, label]) => (
           <button

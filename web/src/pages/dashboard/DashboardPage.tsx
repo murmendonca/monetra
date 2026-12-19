@@ -11,6 +11,7 @@ import { CategoryBreakdown } from '@/components/dashboard/CategoryBreakdown'
 import { InstallmentOutlook } from '@/components/dashboard/InstallmentOutlook'
 import { TopExpenses } from '@/components/dashboard/TopExpenses'
 import { StatCard } from '@/components/dashboard/StatCard'
+import { ReservePanel } from '@/components/dashboard/ReservePanel'
 import { Alert } from '@/components/ui/Alert'
 import { useDashboard } from '@/hooks/useDashboard'
 import { useWorkspace } from '@/hooks/useWorkspace'
@@ -121,7 +122,12 @@ export function DashboardPage() {
                 amount={formatCurrency(data.totals.expense)}
                 note={data.totals.income > 0 ? `${Math.round((data.totals.expense / data.totals.income) * 100)}% das entradas` : undefined}
               />
-              <StatCard title="Saldo" amount={formatCurrency(data.totals.balance)} tone={data.totals.balance < 0 ? 'bad' : 'good'} />
+              <StatCard
+                title="Saldo"
+                amount={formatCurrency(data.totals.balance)}
+                tone={data.totals.balance < 0 ? 'bad' : 'good'}
+                note={data.totals.reserve > 0 ? `${formatCurrency(data.totals.reserve)} p/ reserva` : undefined}
+              />
               {/* Num mês só, "média por mês" repetiria os gastos: mostra quanto já foi pago. */}
               {single ? (
                 <StatCard
@@ -137,6 +143,8 @@ export function DashboardPage() {
                 />
               )}
             </dl>
+
+            {data.reserve && <ReservePanel reserve={data.reserve} single={single} />}
 
             {/* Mês a mês só faz sentido com mais de um mês: num mês só, os cartões acima já dizem tudo. */}
             {!single && (

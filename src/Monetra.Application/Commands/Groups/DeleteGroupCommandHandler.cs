@@ -21,7 +21,8 @@ public class DeleteGroupCommandHandler(IWorkspaceAccessService accessService, IG
         if (group is null)
             return Result.NotFound<bool>("Grupo não encontrado.");
 
-        if (!groups.Any(g => g.Id != group.Id && g.Kind == group.Kind))
+        // Reserva é opcional; entradas e despesas precisam de ao menos um grupo cada.
+        if (group.Kind != EntryKind.Reserve && !groups.Any(g => g.Id != group.Id && g.Kind == group.Kind))
             return Result.Failure<bool>(group.Kind == EntryKind.Income
                 ? "Este é o único grupo de entradas: crie outro antes de excluí-lo."
                 : "Este é o único grupo de despesas: crie outro antes de excluí-lo.");
@@ -33,7 +34,7 @@ public class DeleteGroupCommandHandler(IWorkspaceAccessService accessService, IG
             if (target is null || target.Id == group.Id)
                 return Result.Failure<bool>($"O grupo “{group.Name}” tem lançamentos: escolha para qual grupo eles vão.");
             if (target.Kind != group.Kind)
-                return Result.Failure<bool>("Escolha um grupo do mesmo tipo (entrada ou despesa).");
+                return Result.Failure<bool>("Escolha um grupo do mesmo tipo (entrada, despesa ou reserva).");
             if (!target.Active)
                 return Result.Failure<bool>($"O grupo “{target.Name}” está desativado: escolha um grupo ativo.");
 

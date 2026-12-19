@@ -48,12 +48,17 @@ public record MonthSummaryResponse(
     decimal OverdueExpense,
     int OverdueCount,
     decimal Balance,
-    IReadOnlyList<GroupTotalResponse> Groups)
+    IReadOnlyList<GroupTotalResponse> Groups,
+    decimal TotalReserve,
+    decimal SavedReserve)
 {
     public static MonthSummaryResponse From(Month month, IReadOnlyList<EntryResponse> entries)
     {
         var income = entries.Where(e => e.Kind == EntryKind.Income).ToList();
         var expense = entries.Where(e => e.Kind == EntryKind.Expense).ToList();
+        // Reserva não é gasto, mas sai do caixa: entra no saldo (o que sobra depois de guardar), não em "Saídas".
+        var reserve = entries.Where(e => e.Kind == EntryKind.Reserve).ToList();
+        var totalReserve = reserve.Sum(e => e.Amount);
 
         var groups = month.Entries
             .GroupBy(e => e.Group!)
@@ -75,7 +80,9 @@ public record MonthSummaryResponse(
             expense.Where(e => e.Status == EntryStatus.Pending).Sum(e => e.Amount),
             expense.Where(e => e.Status == EntryStatus.Overdue).Sum(e => e.Amount),
             expense.Count(e => e.Status == EntryStatus.Overdue),
-            totalIncome - totalExpense,
-            groups);
+            totalIncome - totalExpense - totalReserve,
+            groups,
+            totalReserve,
+            reserve.Where(e => e.Status == EntryStatus.Paid).Sum(e => e.Amount));
     }
 }

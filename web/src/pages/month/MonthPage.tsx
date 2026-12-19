@@ -219,7 +219,7 @@ function OpenedMonth({ detail, groups, canEdit, actions }: { detail: MonthDetail
       case 'recurrence':
         return templates.createRecurrence.mutate({ ...submission.input, ...period }, done)
       case 'plan':
-        return templates.createPlan.mutate({ ...submission.input, firstInstallmentNumber: 1, firstYear: detail.year, firstMonth: detail.month }, done)
+        return templates.createPlan.mutate({ ...submission.input, firstYear: detail.year, firstMonth: detail.month }, done)
       case 'purchase':
         return actions.addPurchase.mutate(
           { entryId: submission.billId, input: submission.input },
@@ -678,6 +678,9 @@ function withoutHidden(summary: MonthSummary, removed: Entry[]): MonthSummary {
     if (e.kind === 'Income') {
       next.totalIncome -= e.amount
       if (paid) next.receivedIncome -= e.amount
+    } else if (e.kind === 'Reserve') {
+      next.totalReserve -= e.amount
+      if (paid) next.savedReserve -= e.amount
     } else {
       next.totalExpense -= e.amount
       if (paid) next.paidExpense -= e.amount
@@ -688,6 +691,6 @@ function withoutHidden(summary: MonthSummary, removed: Entry[]): MonthSummary {
       }
     }
   }
-  next.balance = next.totalIncome - next.totalExpense
+  next.balance = next.totalIncome - next.totalExpense - next.totalReserve
   return next
 }

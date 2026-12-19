@@ -8,7 +8,7 @@ import type { InstallmentPlan, TemplateData } from '@/models/templates'
 import { InstallmentAmountsField } from '@/components/templates/InstallmentAmountsField'
 import { amountsToInputs, parseAmounts, resizeAmounts } from '@/lib/installmentAmounts'
 
-type Kind = 'expense' | 'income' | 'card'
+type Kind = 'expense' | 'income' | 'reserve' | 'card'
 type Repeat = 'once' | 'monthly' | 'installments'
 
 /** O que o formulário pede para salvar; quem chama decide qual endpoint usar. */
@@ -19,7 +19,8 @@ export type EntrySubmission =
   | { type: 'entry'; input: EntryInput; paid: boolean; scope: 'this' | 'following'; planTotal?: number; planAmounts?: number[] }
   /** months: quantos meses lançar (nulo = sem fim). */
   | { type: 'recurrence'; input: TemplateData & { months: number | null } }
-  | { type: 'plan'; input: Omit<TemplateData, 'amount'> & { installmentAmount: number; installmentAmounts?: number[]; totalInstallments: number } }
+  /** firstInstallmentNumber: parcela que cai neste mês (algo já em andamento começa na 3 de 10, por exemplo). */
+  | { type: 'plan'; input: Omit<TemplateData, 'amount'> & { installmentAmount: number; installmentAmounts?: number[]; totalInstallments: number; firstInstallmentNumber: number } }
   | { type: 'purchase'; billId: number; input: NewPurchaseInput }
   /** "Atualizar este": em vez de lançar outro, aplica o que foi digitado num lançamento que já existe no mês. */
   | { type: 'update-existing'; entryId: number; input: EntryInput }
@@ -227,8 +228,9 @@ export function EntryForm({
   const groups = [...baseGroups, ...createdGroups.filter((c) => !baseGroups.some((g) => g.id === c.id))]
   const editing = entry !== undefined
   const defaultGroup = groups.find((g) => g.id === (entry?.groupId ?? defaultGroupId))
-  const [kind, setKind] = useState<Kind>(entry?.kind === 'Income' || defaultGroup?.kind === 'Income' ? 'income' : 'expense')
-  const entryKind: EntryKind = kind === 'income' ? 'Income' : 'Expense'
+  const startKind = entry?.kind ?? defaultGroup?.kind
+  const [kind, setKind] = useState<Kind>(startKind === 'Income' ? 'income' : startKind === 'Reserve' ? 'reserve' : 'expense')
+  const entryKind: EntryKind = kind === 'income' ? 'Income' : kind === 'reserve' ? 'Reserve' : 'Expense'
   const kindGroups = groups.filter((g) => (g.active || g.id === entry?.groupId) && g.kind === entryKind)
 
   const [groupId, setGroupId] = useState(defaultGroup?.id ?? 0)
@@ -275,7 +277,7 @@ export function EntryForm({
   const variableOn = offersVariable && variable
   // Lista mostrada: da parcela atual (ou da 1, num parcelado novo) até o total.
   const amountsTotal = planParcel !== null ? (planTotal >= planParcel && planTotal <= 480 ? planTotal : (entry?.installmentTotal ?? planParcel)) : parcelCount
-  const firstShown = planParcel ?? (converting ? Math.min(currentNumber, parcelCount) : 1)
+  const firstShown = planParcel ?? Math.min(currentNumber, parcelCount)
   const shownAmounts = resizeAmounts(amountValues.length ? amountValues : planParcel !== null ? planAmountInputs(plan!, planParcel, amount) : [], amountsTotal, amount)
   const variableAmounts = variableOn ? parseAmounts(shownAmounts) : null
   // Com valores diferentes, o valor "do lançamento" é o da parcela dele (num parcelado novo, a primeira).
@@ -347,10 +349,19 @@ export function EntryForm({
       return `Este lançamento vira a parcela ${currentNumber}/${parcelCount}. As parcelas ${currentNumber + 1} a ${parcelCount}, ${each}, entram de ${shortMonths[next.month - 1]}/${String(next.year).slice(2)} a ${shortMonths[last.month - 1]}/${String(last.year).slice(2)}; os meses anteriores não mudam.`
     }
     if (repeat === 'installments') {
-      const last = shiftMonth(year, month, parcelCount - 1)
+      if (currentNumber > parcelCount) return null
+      // Começando no meio (parcela 3 de 10): só entram as que faltam, a partir deste mês.
+      const remaining = parcelCount - currentNumber + 1
+      const last = shiftMonth(year, month, remaining - 1)
+      const period =
+        remaining === 1
+          ? `só em ${shortMonths[month - 1]}/${String(year).slice(2)}`
+          : `de ${shortMonths[month - 1]}/${String(year).slice(2)} a ${shortMonths[last.month - 1]}/${String(last.year).slice(2)}`
+      const which =
+        currentNumber === 1 ? `${parcelCount} parcelas` : remaining === 1 ? `Última parcela (${parcelCount}/${parcelCount})` : `Parcelas ${currentNumber} a ${parcelCount}`
       if (variableOn && variableAmounts)
-        return `${parcelCount} parcelas de valores diferentes (total ${formatCurrency(variableAmounts.reduce((a, b) => a + b, 0))}), de ${shortMonths[month - 1]}/${String(year).slice(2)} a ${shortMonths[last.month - 1]}/${String(last.year).slice(2)}.`
-      return `${parcelCount} parcelas de ${value} (total ${formatCurrency(parsedAmount * parcelCount)}), de ${shortMonths[month - 1]}/${String(year).slice(2)} a ${shortMonths[last.month - 1]}/${String(last.year).slice(2)}.`
+        return `${which} de valores diferentes (${currentNumber === 1 ? 'total' : 'falta'} ${formatCurrency(variableAmounts.slice(currentNumber - 1).reduce((a, b) => a + b, 0))}), ${period}.`
+      return `${which} de ${value} (${currentNumber === 1 ? 'total' : 'falta'} ${formatCurrency(parsedAmount * remaining)}), ${period}.`
     }
     return null
   }
@@ -371,8 +382,10 @@ export function EntryForm({
     }
     setLocalError(null)
 
-    const base = { description: description.trim(), notes: notes.trim() || null, categoryId }
+    const base = { description: description.trim(), notes: notes.trim() || null, categoryId: kind === 'reserve' ? null : categoryId }
     const day = dueDay ? Number(dueDay) : null
+
+    if (!editing && repeat === 'installments' && currentNumber > parcelCount) return setLocalError('A parcela deste mês não pode passar do total de parcelas.')
 
     if (isCard) {
       if (!billId) return setLocalError('Escolha a fatura do cartão.')
@@ -385,6 +398,7 @@ export function EntryForm({
             amount: parsedAmount,
             purchaseDate: null,
             installments: repeat === 'installments' ? parcelCount : 1,
+            currentInstallment: repeat === 'installments' ? currentNumber : 1,
             categoryId,
             replacesEntryId: replacingNow?.entry.id ?? null,
           },
@@ -397,7 +411,16 @@ export function EntryForm({
     if (!editing && repeat === 'monthly') return onSubmit({ type: 'recurrence', input: { ...common, amount: parsedAmount, months: limited ? monthCount : null } }, keepOpen)
     if (!editing && repeat === 'installments')
       return onSubmit(
-        { type: 'plan', input: { ...common, installmentAmount: parsedAmount, installmentAmounts: variableAmounts ?? undefined, totalInstallments: parcelCount } },
+        {
+          type: 'plan',
+          input: {
+            ...common,
+            installmentAmount: parsedAmount,
+            installmentAmounts: variableAmounts ?? undefined,
+            totalInstallments: parcelCount,
+            firstInstallmentNumber: currentNumber,
+          },
+        },
         keepOpen,
       )
     if (makingFixed)
@@ -497,6 +520,7 @@ export function EntryForm({
           options={[
             ['expense', 'Despesa'],
             ['income', 'Entrada'],
+            ['reserve', 'Reserva'],
             ['card', 'Compra no cartão'],
           ]}
         />
@@ -574,22 +598,41 @@ export function EntryForm({
       )}
 
       {!editing && repeat === 'installments' && (
-        <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-end gap-3">
-          <div>
-            <label htmlFor={`${formId}-parcels`} className="mb-1 block text-sm font-medium text-slate-700">
-              Parcelas
-            </label>
-            <input
-              id={`${formId}-parcels`}
-              type="text"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              value={parcels}
-              onChange={(e) => setParcels(onlyDigits(e.target.value))}
-              className={inputClass}
-            />
+        <div className="space-y-1.5">
+          {/* "Parcela 3 de 10": algo que já vinha sendo pago entra a partir da parcela deste mês. */}
+          <div className="flex items-end gap-2">
+            <div className="w-24">
+              <label htmlFor={`${formId}-first-parcel`} className="mb-1 block text-sm font-medium text-slate-700">
+                Parcela
+              </label>
+              <input
+                id={`${formId}-first-parcel`}
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                value={currentParcel}
+                onChange={(e) => setCurrentParcel(onlyDigits(e.target.value))}
+                className={inputClass}
+              />
+            </div>
+            <span className="pb-3 text-sm text-slate-500">de</span>
+            <div className="w-24">
+              <label htmlFor={`${formId}-parcels`} className="mb-1 block text-sm font-medium text-slate-700">
+                Total
+              </label>
+              <input
+                id={`${formId}-parcels`}
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                value={parcels}
+                onChange={(e) => setParcels(onlyDigits(e.target.value))}
+                className={inputClass}
+              />
+            </div>
           </div>
-          <p className="pb-2 text-xs text-slate-500">
+          <p className="text-xs text-slate-500">
+            {currentNumber > 1 ? `Já em andamento: este mês é a parcela ${currentNumber}. ` : ''}
             {isCard ? 'As próximas parcelas entram nas faturas dos meses seguintes.' : 'As próximas parcelas entram nos meses seguintes.'}
           </p>
         </div>
@@ -711,7 +754,7 @@ export function EntryForm({
           list={`${formId}-suggestions`}
           value={description}
           onChange={(e) => setDescription(e.target.value)}
-          placeholder={isCard ? 'Ex.: Mercado' : kind === 'income' ? 'Ex.: Salário' : 'Ex.: Aluguel'}
+          placeholder={isCard ? 'Ex.: Mercado' : kind === 'income' ? 'Ex.: Salário' : kind === 'reserve' ? 'Ex.: Reserva de emergência' : 'Ex.: Aluguel'}
           className={inputClass}
         />
         <datalist id={`${formId}-suggestions`}>
@@ -772,8 +815,8 @@ export function EntryForm({
           {onCreateGroup && (
             <NewItemChip
               label="+ Novo grupo"
-              inputLabel={`Nome do novo grupo de ${kind === 'income' ? 'entradas' : 'despesas'}`}
-              placeholder={kind === 'income' ? 'Ex.: Aluguéis recebidos' : 'Ex.: Moradia'}
+              inputLabel={`Nome do novo grupo de ${kind === 'income' ? 'entradas' : kind === 'reserve' ? 'reserva' : 'despesas'}`}
+              placeholder={kind === 'income' ? 'Ex.: Aluguéis recebidos' : kind === 'reserve' ? 'Ex.: Reserva de emergência' : 'Ex.: Moradia'}
               onCreate={async (name) => {
                 const created = await onCreateGroup(name, entryKind)
                 setCreatedGroups((list) => [...list, created])
@@ -784,7 +827,7 @@ export function EntryForm({
         </Chips>
       )}
 
-      {kind !== 'income' && (categories.length > 0 || onCreateCategory) && (
+      {(kind === 'expense' || kind === 'card') && (categories.length > 0 || onCreateCategory) && (
         <Chips label="Categoria (opcional)">
           <Chip selected={categoryId === null} onClick={() => setCategoryId(null)}>
             Sem categoria
@@ -812,7 +855,7 @@ export function EntryForm({
       {!isCard && (
         <div className="max-w-32">
           <label htmlFor={`${formId}-due`} className="mb-1 block text-sm font-medium text-slate-700">
-            {kind === 'income' ? 'Entra dia' : 'Vence dia'}
+            {kind === 'income' ? 'Entra dia' : kind === 'reserve' ? 'Guardar dia' : 'Vence dia'}
           </label>
           <input
             id={`${formId}-due`}
@@ -888,7 +931,7 @@ export function EntryForm({
 
       {allowsPaid && (
         <label className="flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-xl bg-slate-50 px-3.5 text-sm font-medium text-slate-800">
-          {kind === 'income' ? 'Já recebi' : 'Já está pago'}
+          {kind === 'income' ? 'Já recebi' : kind === 'reserve' ? 'Já guardei' : 'Já está pago'}
           <input type="checkbox" role="switch" checked={paid} onChange={(e) => setPaid(e.target.checked)} className="peer sr-only" />
           <span
             aria-hidden="true"

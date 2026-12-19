@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { PiggyIcon } from '@/components/ui/icons'
 import { formatCurrency } from '@/lib/format'
 import type { MonthSummary } from '@/models/month'
 
@@ -99,7 +100,7 @@ export function SummaryCards({ summary }: { summary: MonthSummary }) {
         </Kpi>
 
         <Kpi label="Saldo previsto" value={summary.balance} tone={summary.balance < 0 ? 'bad' : 'good'}>
-          <p>entradas menos saídas</p>
+          <p>{summary.totalReserve > 0 ? 'depois de pagar e guardar' : 'entradas menos saídas'}</p>
         </Kpi>
 
         <Kpi
@@ -126,6 +127,27 @@ export function SummaryCards({ summary }: { summary: MonthSummary }) {
           )}
         </Kpi>
       </dl>
+      {summary.totalReserve > 0 && <ReserveLine total={summary.totalReserve} saved={summary.savedReserve} />}
     </section>
+  )
+}
+
+/** A reserva do mês numa linha própria: não é gasto (fica fora de "Saídas"), mas sai do saldo. */
+function ReserveLine({ total, saved }: { total: number; saved: number }) {
+  const done = saved >= total
+  return (
+    <div className="mt-2.5 flex items-center gap-3 rounded-xl bg-sky-50 px-3.5 py-2.5 ring-1 ring-sky-200/80 sm:mt-3 sm:px-4">
+      <PiggyIcon className="size-5 shrink-0 text-sky-700" aria-hidden="true" />
+      <div className="min-w-0 flex-1">
+        <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
+          <span className="font-medium text-sky-900">Guardado no mês</span>
+          <span className="font-semibold text-sky-900 tabular-nums">{formatCurrency(saved)}</span>
+          <span className="text-xs text-sky-800/80 tabular-nums">{done ? 'tudo guardado' : `de ${formatCurrency(total)} previstos para a reserva`}</span>
+        </p>
+        <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-sky-100" role="img" aria-label={`${formatCurrency(saved)} guardado de ${formatCurrency(total)}`}>
+          <div className="h-full origin-left animate-grow rounded-full bg-sky-500" style={{ width: `${pct(saved, total)}%` }} />
+        </div>
+      </div>
+    </div>
   )
 }

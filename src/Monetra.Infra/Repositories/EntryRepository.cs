@@ -27,6 +27,14 @@ public class EntryRepository(AppDbContext context) : BaseRepository<Entry, int>(
         return Math.Max(entries ?? 0, purchases ?? 0);
     }
 
+    public async Task<decimal> SumSavedReserveAsync(int workspaceId, DateOnly beforeReference, CancellationToken ct = default) =>
+        await DbSet.AsNoTracking()
+            .Where(e => e.WorkspaceId == workspaceId
+                        && e.Group!.Kind == EntryKind.Reserve
+                        && e.PaidOn != null
+                        && e.Month!.Reference < beforeReference)
+            .SumAsync(e => e.Amount, ct);
+
     public async Task<IReadOnlyList<EntryFact>> ListFactsAsync(int workspaceId, DateOnly fromReference, DateOnly toReference, CancellationToken ct = default) =>
         await DbSet.AsNoTracking()
             .Where(e => e.WorkspaceId == workspaceId && e.Month!.Reference >= fromReference && e.Month.Reference <= toReference)

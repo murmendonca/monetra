@@ -1,4 +1,5 @@
-export type EntryKind = 'Income' | 'Expense'
+/** Reserve: dinheiro guardado (reserva de emergência, poupança). Não é gasto, mas sai do saldo do mês. */
+export type EntryKind = 'Income' | 'Expense' | 'Reserve'
 export type EntryStatus = 'Pending' | 'Paid' | 'Overdue'
 
 export interface Group {
@@ -54,7 +55,8 @@ export interface CardPurchase {
 }
 
 /** Compra nova na fatura. `replacesEntryId`: avulso do mesmo mês que ela substitui (é excluído junto). */
-export type NewPurchaseInput = PurchaseInput & { installments: number; replacesEntryId?: number | null }
+/** currentInstallment: parcela que cai nesta fatura (compra já em andamento começa na 3 de 10, por exemplo). */
+export type NewPurchaseInput = PurchaseInput & { installments: number; currentInstallment?: number; replacesEntryId?: number | null }
 
 export interface PurchaseInput {
   description: string
@@ -86,8 +88,12 @@ export interface MonthSummary {
   pendingExpense: number
   overdueExpense: number
   overdueCount: number
+  /** Entradas menos saídas menos o que vai para a reserva. */
   balance: number
   groups: GroupTotal[]
+  /** Quanto vai para a reserva este mês, e quanto disso já foi guardado. */
+  totalReserve: number
+  savedReserve: number
 }
 
 export interface MonthNote {

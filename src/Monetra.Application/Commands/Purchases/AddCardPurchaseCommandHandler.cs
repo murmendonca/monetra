@@ -66,12 +66,12 @@ public class AddCardPurchaseCommandHandler(
                        ?? throw new InvalidOperationException("Cartão da fatura não encontrado.");
 
             var plan = InstallmentPlan.ForCard(card, command.Description, command.Amount, command.Installments,
-                bill.Month.Reference, currentUser.UserId);
+                bill.Month.Reference, currentUser.UserId, command.CurrentInstallment);
             // As parcelas (desta e das próximas faturas) nascem com a categoria do parcelamento.
             plan.SetCategory(category);
 
             await planRepository.AddAsync(plan, ct);
-            // Lança a 1ª parcela nesta fatura e as demais nos meses seguintes que já estiverem abertos.
+            // Lança a parcela atual nesta fatura e as demais nos meses seguintes que já estiverem abertos.
             await entryGenerator.ApplyToOpenMonthsAsync(plan, currentUser.UserId, ct);
         }
 

@@ -21,6 +21,23 @@ public class UpdateGroupCommandHandler(IWorkspaceAccessService accessService, IG
         if (group is null)
             return Result.NotFound<GroupResponse>("Grupo não encontrado.");
 
+        if (command.Kind is EntryKind kind && kind != group.Kind)
+        {
+            if (group.Kind == EntryKind.Income || kind == EntryKind.Income)
+                return Result.Failure<GroupResponse>("Só dá para trocar entre despesa e reserva; um grupo de entradas continua de entradas.");
+            if (group.Kind == EntryKind.Expense && kind == EntryKind.Reserve)
+            {
+                // Cartões precisam de um grupo de despesas, e sempre deve sobrar ao menos um.
+                var groups = await groupRepository.ListTrackedByWorkspaceAsync(command.WorkspaceId, ct);
+                if (!groups.Any(g => g.Id != group.Id && g.Kind == EntryKind.Expense))
+                    return Result.Failure<GroupResponse>("Este é o único grupo de despesas: crie outro antes de transformá-lo em reserva.");
+                if ((await groupRepository.CountUsageAsync(group.Id, ct)).Cards > 0)
+                    return Result.Failure<GroupResponse>("Este grupo tem cartões: cartão só fica em grupo de despesas.");
+            }
+
+            group.ChangeKind(kind);
+        }
+
         group.Update(command.Name, group.SortOrder, command.Active);
 
         await unitOfWork.CommitAsync(ct);

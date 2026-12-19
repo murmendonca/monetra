@@ -3,7 +3,7 @@ using Monetra.Domain.Models.Dashboard;
 
 namespace Monetra.Application.Responses;
 
-public record DashboardMonthResponse(int Year, int Month, bool HasData, decimal Income, decimal Expense, decimal Balance, decimal PaidExpense);
+public record DashboardMonthResponse(int Year, int Month, bool HasData, decimal Income, decimal Expense, decimal Balance, decimal PaidExpense, decimal Reserve);
 
 public record DashboardGroupResponse(int GroupId, string Name, decimal Total, decimal Share, decimal MonthlyAverage);
 
@@ -18,7 +18,13 @@ public record DashboardTotalsResponse(
     decimal Balance,
     decimal AverageIncome,
     decimal AverageExpense,
-    int MonthsWithData);
+    int MonthsWithData,
+    decimal Reserve);
+
+/// <summary>A reserva acumulada: tudo o que já foi guardado (marcado como guardado) até o fim do período, mês a mês.</summary>
+public record DashboardReserveResponse(decimal Total, IReadOnlyList<DashboardReservePointResponse> Months);
+
+public record DashboardReservePointResponse(int Year, int Month, decimal Saved, decimal Accumulated);
 
 /// <summary>Visão consolidada de um período: totais, evolução mês a mês, gasto por grupo e maiores gastos.</summary>
 public record DashboardResponse(
@@ -34,14 +40,15 @@ public record DashboardResponse(
     IReadOnlyList<DashboardMonthResponse> Months,
     IReadOnlyList<DashboardGroupResponse> Groups,
     IReadOnlyList<DashboardTopExpenseResponse> TopExpenses,
-    IReadOnlyList<DashboardCategoryResponse> Categories)
+    IReadOnlyList<DashboardCategoryResponse> Categories,
+    DashboardReserveResponse? Reserve)
 {
     public const string UncategorizedName = "Sem categoria";
 
     public const int TopExpensesCount = 8;
 
     public static DashboardResponse Build(DateOnly from, DateOnly to, (DateOnly First, DateOnly Last)? available, IReadOnlyList<EntryFact> facts,
-        IReadOnlyList<CategoryFact>? categoryFacts = null)
+        IReadOnlyList<CategoryFact>? categoryFacts = null, decimal savedBeforePeriod = 0)
     {
         var months = new List<DashboardMonthResponse>();
         for (var reference = from; reference <= to; reference = reference.AddMonths(1))
@@ -50,12 +57,31 @@ public record DashboardResponse(
             var income = ofMonth.Where(f => f.Kind == EntryKind.Income).Sum(f => f.Amount);
             var expense = ofMonth.Where(f => f.Kind == EntryKind.Expense).Sum(f => f.Amount);
             var paid = ofMonth.Where(f => f.Kind == EntryKind.Expense && f.Paid).Sum(f => f.Amount);
-            months.Add(new DashboardMonthResponse(reference.Year, reference.Month, ofMonth.Count > 0, income, expense, income - expense, paid));
+            var reserved = ofMonth.Where(f => f.Kind == EntryKind.Reserve).Sum(f => f.Amount);
+            months.Add(new DashboardMonthResponse(reference.Year, reference.Month, ofMonth.Count > 0, income, expense, income - expense - reserved, paid, reserved));
         }
 
         var withData = months.Count(m => m.HasData);
         var totalIncome = months.Sum(m => m.Income);
         var totalExpense = months.Sum(m => m.Expense);
+        var totalReserve = months.Sum(m => m.Reserve);
+
+        // Reserva acumulada: só conta o que já foi marcado como guardado.
+        DashboardReserveResponse? reserve = null;
+        if (savedBeforePeriod != 0 || facts.Any(f => f.Kind == EntryKind.Reserve))
+        {
+            var accumulated = savedBeforePeriod;
+            var points = new List<DashboardReservePointResponse>();
+            foreach (var m in months)
+            {
+                var reference = new DateOnly(m.Year, m.Month, 1);
+                var saved = facts.Where(f => f.Kind == EntryKind.Reserve && f.Paid && f.Reference == reference).Sum(f => f.Amount);
+                accumulated += saved;
+                points.Add(new DashboardReservePointResponse(m.Year, m.Month, saved, accumulated));
+            }
+
+            reserve = new DashboardReserveResponse(accumulated, points);
+        }
         var expenses = facts.Where(f => f.Kind == EntryKind.Expense).ToList();
 
         var groups = expenses
@@ -101,14 +127,15 @@ public record DashboardResponse(
         var totals = new DashboardTotalsResponse(
             totalIncome,
             totalExpense,
-            totalIncome - totalExpense,
+            totalIncome - totalExpense - totalReserve,
             withData == 0 ? 0 : Math.Round(totalIncome / withData, 2),
             withData == 0 ? 0 : Math.Round(totalExpense / withData, 2),
-            withData);
+            withData,
+            totalReserve);
 
         return new DashboardResponse(
             from.Year, from.Month, to.Year, to.Month,
             available?.First.Year, available?.First.Month, available?.Last.Year, available?.Last.Month,
-            totals, months, groups, topExpenses, categories);
+            totals, months, groups, topExpenses, categories, reserve);
     }
 }
